@@ -1,25 +1,64 @@
 import ColorSpace;
 
 [[vk::binding(0, 0)]]
-RWTexture2D<float4> inLighting;
+cbuffer UniformBufferObject
+{
+    float4x4 view;
+    float4x4 viewInv;
+    float4x4 proj;
+    float4x4 projInv;
+
+    float4x4 prevView;
+    float4x4 prevProj;
+
+    uint seed;
+    uint lightCount;
+    uint x_dimensions;
+    uint y_dimensions;
+
+    uint isFirstFrame;
+    uint illuminationDomain;
+    uint maxAccumulatedFrames;
+    uint directSampleCount;
+
+    uint indirectSampleCountForward;
+    uint indirectSampleCountBidirectional;
+    uint candidateSamplesRestirDi;
+    uint spatialSamplesRestirDI;
+
+    uint spatialRadiusRestirDI;
+    uint candidateSamplesRestirGI;
+    uint spatialSamplesRestirGI;
+    uint spatialRadiusRestirGI;
+
+    uint candidateSamplesRestirLVC;
+    uint spatialSamplesRestirLVC;
+    uint spatialRadiusRestirLVC;
+};
 
 [[vk::binding(1, 0)]]
-RWTexture2D<float4> inAlbedoAlpha;
+RWTexture2D<float4> inLighting;
 
 [[vk::binding(2, 0)]]
-RWTexture2D<float4> inReprojectedLighting;
+RWTexture2D<float4> inAlbedoAlpha;
 
 [[vk::binding(3, 0)]]
-RWTexture2D<float4> outPrevLighting;
+RWTexture2D<float4> inReprojectedLighting;
 
 [[vk::binding(4, 0)]]
-RWTexture2D<float4> inReprojectionError;
+RWTexture2D<float4> outPrevLighting;
 
 [[vk::binding(5, 0)]]
-RWTexture2D<float4> outCombined;
+RWTexture2D<float4> inReprojectionError;
 
 [[vk::binding(6, 0)]]
+RWTexture2D<float4> outCombined;
+
+[[vk::binding(7, 0)]]
 RWTexture2D<float4> outAccumulatedLight;
+
+[[vk::binding(8, 0)]]
+RWTexture2D<uint> inoutAccumulatedFrameCount;
 
 [shader("compute")]
 [numthreads(16, 16, 1)]
@@ -33,10 +72,17 @@ void main(uint3 threadId: SV_DispatchThreadID) {
     float reprojectionError = inReprojectionError[launchID].x;
     float maxReprojectionError = 0.5;
 
-    float reprojectionErrorFactor = clamp(reprojectionError / maxReprojectionError, 0.0, 1.0);
+    uint accumulatedFrameCount = inoutAccumulatedFrameCount[launchID];
 
-    float accumulationBaseFactor = 0.2;
-    float accumulationFactor = lerp(accumulationBaseFactor, 1.0, reprojectionErrorFactor);
+    if (reprojectionError / maxReprojectionError >= 1.0) {
+        accumulatedFrameCount = 0;
+    }
+
+    accumulatedFrameCount += 1;
+
+    accumulatedFrameCount = min(accumulatedFrameCount, maxAccumulatedFrames);
+
+    float accumulationFactor = 1.0 / float(accumulatedFrameCount);
 
     lighting = clamp(lighting, 0.0, 1000.0);
 
@@ -47,6 +93,7 @@ void main(uint3 threadId: SV_DispatchThreadID) {
     outAccumulatedLight[launchID] = float4(lightingAccumulated, 1.0);
     outCombined[launchID] = float4(LinearToSRGB(lightingAccumulated), 1.0);
 
+    inoutAccumulatedFrameCount[launchID] = accumulatedFrameCount;
 
     //outCombined[launchID] = float4(albedo.z, albedo.z, albedo.z, 1.0);
 

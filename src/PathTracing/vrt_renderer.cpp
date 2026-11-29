@@ -216,13 +216,16 @@ namespace vve {
     void RendererRayTraced::createCombinePassDescriptors() {
         combinePassDescriptors = new DescriptorManager(device);
 
-        combinePassDescriptors->addDescriptorInput(RtTarget->getDescriptorInput(0, VK_SHADER_STAGE_COMPUTE_BIT));
-        combinePassDescriptors->addDescriptorInput(albedoTarget->getDescriptorInput(1, VK_SHADER_STAGE_COMPUTE_BIT));
-        combinePassDescriptors->addDescriptorInput(lightingReprojectedTarget->getDescriptorInput(2, VK_SHADER_STAGE_COMPUTE_BIT));
-        combinePassDescriptors->addDescriptorInput(lightingPreviousTarget->getDescriptorInput(3, VK_SHADER_STAGE_COMPUTE_BIT));
-        combinePassDescriptors->addDescriptorInput(reprojectionErrorTarget->getDescriptorInput(4, VK_SHADER_STAGE_COMPUTE_BIT));
-        combinePassDescriptors->addDescriptorInput(combinedTarget->getDescriptorInput(5, VK_SHADER_STAGE_COMPUTE_BIT));
-        combinePassDescriptors->addDescriptorInput(accumulatedLightingTarget->getDescriptorInput(6, VK_SHADER_STAGE_COMPUTE_BIT));
+        PerFrameDescriptorPlacment* uniformBufferDescriptors = getUniformBufferDescriptorInput(0, VK_SHADER_STAGE_COMPUTE_BIT);
+        combinePassDescriptors->addDescriptorInput(uniformBufferDescriptors);
+        combinePassDescriptors->addDescriptorInput(RtTarget->getDescriptorInput(1, VK_SHADER_STAGE_COMPUTE_BIT));
+        combinePassDescriptors->addDescriptorInput(albedoTarget->getDescriptorInput(2, VK_SHADER_STAGE_COMPUTE_BIT));
+        combinePassDescriptors->addDescriptorInput(lightingReprojectedTarget->getDescriptorInput(3, VK_SHADER_STAGE_COMPUTE_BIT));
+        combinePassDescriptors->addDescriptorInput(lightingPreviousTarget->getDescriptorInput(4, VK_SHADER_STAGE_COMPUTE_BIT));
+        combinePassDescriptors->addDescriptorInput(reprojectionErrorTarget->getDescriptorInput(5, VK_SHADER_STAGE_COMPUTE_BIT));
+        combinePassDescriptors->addDescriptorInput(combinedTarget->getDescriptorInput(6, VK_SHADER_STAGE_COMPUTE_BIT));
+        combinePassDescriptors->addDescriptorInput(accumulatedLightingTarget->getDescriptorInput(7, VK_SHADER_STAGE_COMPUTE_BIT));
+        combinePassDescriptors->addDescriptorInput(accumulatedFrameCount->getDescriptorInput(8, VK_SHADER_STAGE_COMPUTE_BIT));
 
 
         combinePassDescriptors->finalize();
@@ -604,6 +607,10 @@ namespace vve {
         positionPreviousTarget = new RenderTarget(swapchain->getExtent().width, swapchain->getExtent().height, VK_FORMAT_R32G32B32A32_SFLOAT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT, commandManager, device, physicalDevice, VkClearColorValue{ { -std::numeric_limits<float>::infinity(),-std::numeric_limits<float>::infinity(),-std::numeric_limits<float>::infinity(),1.0 } });
         reprojectionErrorTarget = new RenderTarget(swapchain->getExtent().width, swapchain->getExtent().height, VK_FORMAT_R8_UNORM, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT, VK_IMAGE_ASPECT_COLOR_BIT, commandManager, device, physicalDevice);
         positionReprojectedTarget = new RenderTarget(swapchain->getExtent().width, swapchain->getExtent().height, VK_FORMAT_R32G32B32A32_SFLOAT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT, VK_IMAGE_ASPECT_COLOR_BIT, commandManager, device, physicalDevice, VkClearColorValue{ { -std::numeric_limits<float>::infinity(),-std::numeric_limits<float>::infinity(),-std::numeric_limits<float>::infinity(),1.0 } });
+        
+        
+        accumulatedFrameCount = new RenderTarget(swapchain->getExtent().width, swapchain->getExtent().height, VK_FORMAT_R8_UINT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, VK_IMAGE_ASPECT_COLOR_BIT, commandManager, device, physicalDevice);
+
         //restir
 
 
@@ -662,6 +669,7 @@ namespace vve {
         allTargets.push_back(combinedTarget);
         allTargets.push_back(accumulatedLightingTarget);
         allTargets.push_back(positionReprojectedTarget);
+        allTargets.push_back(accumulatedFrameCount);
 
 
         //rasterizer pipline
@@ -834,6 +842,7 @@ namespace vve {
         combinePass->bindRenderTarget(reprojectionErrorTarget);
         combinePass->bindRenderTarget(combinedTarget);
         combinePass->bindRenderTarget(accumulatedLightingTarget);
+        combinePass->bindRenderTarget(accumulatedFrameCount);
 
         combinePass->initComputePipeline();
 
@@ -1328,6 +1337,8 @@ namespace vve {
         lightingPreviousTarget->getImage(nextFrame)->recordCopyFromImage(accumulatedLightingTarget->getImage(currentFrame), VK_IMAGE_LAYOUT_GENERAL, currentFrame);
         positionPreviousTarget->getImage(nextFrame)->recordCopyFromImage(positionTarget->getImage(currentFrame), VK_IMAGE_LAYOUT_GENERAL, currentFrame);
 
+        accumulatedFrameCount->getImage(nextFrame)->recordCopyFromImage(accumulatedFrameCount->getImage(currentFrame), VK_IMAGE_LAYOUT_GENERAL, currentFrame);
+
         reservoirDI_A->getBuffer(nextFrame)->recordCopyFromBuffer(reservoirDI_B->getBuffer(currentFrame), currentFrame);
         reservoirGI_A->getBuffer(nextFrame)->recordCopyFromBuffer(reservoirGI_B->getBuffer(currentFrame), currentFrame);
         reservoirIR_A->getBuffer(nextFrame)->recordCopyFromBuffer(reservoirIR_B->getBuffer(currentFrame), currentFrame);
@@ -1379,7 +1390,7 @@ namespace vve {
             break;
         }
 
-        ubo.accumulationFactor = m_renderSettings().accumulationFactor;
+        ubo.maxAccumulatedFrames = m_renderSettings().maxAccumulatedFrames;
         ubo.directSampleCount = m_renderSettings().directSampleCount;
         ubo.indirectSampleCountForward = m_renderSettings().indirectSampleCountForward;
         ubo.indirectSampleCountBidirectional = m_renderSettings().indirectSampleCountBidirectional;

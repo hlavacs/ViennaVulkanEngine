@@ -158,6 +158,8 @@ namespace vve {
 		RenderTarget* positionTarget;
 		RenderTarget* shadingNormalTarget;
 
+		RenderTarget* accumulatedFrameCount;
+
 		RenderTargetBuffer<ReservoirDI>* reservoirDI_A;
 		RenderTargetBuffer<ReservoirDI>* reservoirDI_B;
 

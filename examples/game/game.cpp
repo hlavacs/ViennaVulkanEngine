@@ -204,6 +204,13 @@ class MyGame : public vve::System {
                 ImGui::EndCombo();
             }
 
+            static int maxAccumulatedFrameCount = 5;
+
+            if (ImGui::InputInt("Max Number of Accumulated Frames", &maxAccumulatedFrameCount))
+            {
+                m_renderSettings().maxAccumulatedFrames = maxAccumulatedFrameCount;
+            }
+
             if (ImGui::Button("Refresh"))
             {
                 m_renderSettings().refresh = true;

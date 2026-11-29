@@ -77,7 +77,7 @@ namespace vve {
 
         uint32_t isFirstFrame;
         uint32_t illuminationDomain;
-        float accumulationFactor;
+        uint32_t maxAccumulatedFrames;
         uint32_t directSampleCount;
 
         uint32_t indirectSampleCountForward;

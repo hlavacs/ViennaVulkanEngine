@@ -279,7 +279,7 @@ namespace vvh {
 		RenderMethode methode;
 		IlluminationDomain domain;
 
-		float accumulationFactor = 0.2;
+		int maxAccumulatedFrames = 5;
 
 		int directSampleCount = 10;
 		int indirectSampleCountForward = 10;
