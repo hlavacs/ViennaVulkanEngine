@@ -44,6 +44,8 @@ namespace vve {
 		 */
 		bool OnQuit(Message message);
 
+		void refresh();
+
 		/** Create Vulkan instance and debug layers. */
 		void createInstance();
 		/** Select a physical device. */

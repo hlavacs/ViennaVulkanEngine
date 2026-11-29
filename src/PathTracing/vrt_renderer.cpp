@@ -11,15 +11,15 @@ namespace vve {
     RendererRayTraced::RendererRayTraced(std::string systemName, Engine& engine, std::string windowName)
         : System{ systemName, engine }, m_windowName(windowName), gen(std::random_device{}()), dist(std::numeric_limits<uint32_t>::min(), std::numeric_limits<uint32_t>::max()) {
 
-        
+
         engine.RegisterCallbacks({
-            {this,  3500, "INIT", [this](Message& message) { return OnInit(message); } },
-            {this,  2000, "PREPARE_NEXT_FRAME", [this](Message& message) { return OnPrepareNextFrame(message); } },
-            {this,  2000, "RECORD_NEXT_FRAME", [this](Message& message) { return OnRecordNextFrame(message); } },
-            {this,      0, "RENDER_NEXT_FRAME", [this](Message& message) { return OnRenderNextFrame(message); } },
-            {this,     0, "QUIT", [this](Message& message) { return OnQuit(message); } },
+            { this,  3500, "INIT", [this](Message& message) { return OnInit(message); } },
+            { this,  2000, "PREPARE_NEXT_FRAME", [this](Message& message) { return OnPrepareNextFrame(message); } },
+            { this,  2000, "RECORD_NEXT_FRAME", [this](Message& message) { return OnRecordNextFrame(message); } },
+            { this,      0, "RENDER_NEXT_FRAME", [this](Message& message) { return OnRenderNextFrame(message); } },
+            { this,     0, "QUIT", [this](Message& message) { return OnQuit(message); } },
             });
-            
+
     };
 
     bool RendererRayTraced::OnQuit(Message message) {
@@ -106,8 +106,8 @@ namespace vve {
         return false;
     }
 
-    RendererRayTraced::~RendererRayTraced() { 
-        std::cout << "main destructor called \n";      
+    RendererRayTraced::~RendererRayTraced() {
+        std::cout << "main destructor called \n";
     }
 
     PerFrameDescriptorPlacment* RendererRayTraced::getUniformBufferDescriptorInput(int binding, VkShaderStageFlags stageFlags) {
@@ -139,7 +139,7 @@ namespace vve {
 
     void RendererRayTraced::createCommonDescriptors() {
         commonDescriptors = new DescriptorManager(device);
-        
+
         PerFrameDescriptorPlacment* uniformBufferDescriptors = getUniformBufferDescriptorInput(0, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_RAYGEN_BIT_KHR);
         commonDescriptors->addDescriptorInput(uniformBufferDescriptors);
         commonDescriptors->addDescriptorInput(materialManager->getMaterialDescriptorInput(1, VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_RAYGEN_BIT_KHR));
@@ -208,7 +208,7 @@ namespace vve {
 
         vplGenerationDescriptors->addDescriptorInput(RtTarget->getDescriptorInput(6, VK_SHADER_STAGE_RAYGEN_BIT_KHR));
 
-        
+
         vplGenerationDescriptors->finalize();
         vplGenerationDescriptors->update();
     }
@@ -223,7 +223,7 @@ namespace vve {
         combinePassDescriptors->addDescriptorInput(reprojectionErrorTarget->getDescriptorInput(4, VK_SHADER_STAGE_COMPUTE_BIT));
         combinePassDescriptors->addDescriptorInput(combinedTarget->getDescriptorInput(5, VK_SHADER_STAGE_COMPUTE_BIT));
         combinePassDescriptors->addDescriptorInput(accumulatedLightingTarget->getDescriptorInput(6, VK_SHADER_STAGE_COMPUTE_BIT));
-        
+
 
         combinePassDescriptors->finalize();
         combinePassDescriptors->update();
@@ -373,42 +373,42 @@ namespace vve {
         restirIR_spatial_descriptors->addDescriptorInput(pixelUsage->getDescriptorInput(9, VK_SHADER_STAGE_RAYGEN_BIT_KHR));
 
         restirIR_spatial_descriptors->addDescriptorInput(mutationPixelInedx->getDescriptorInput(10, VK_SHADER_STAGE_RAYGEN_BIT_KHR));
-        
+
 
         restirIR_spatial_descriptors->finalize();
         restirIR_spatial_descriptors->update();
     }
 
     void RendererRayTraced::createRenderTargetSampler() {
-         VkPhysicalDeviceProperties properties{};
-         vkGetPhysicalDeviceProperties(physicalDevice, &properties);
+        VkPhysicalDeviceProperties properties{};
+        vkGetPhysicalDeviceProperties(physicalDevice, &properties);
 
-         VkSamplerCreateInfo samplerInfo{};
-         samplerInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+        VkSamplerCreateInfo samplerInfo{};
+        samplerInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
 
-         samplerInfo.magFilter = VK_FILTER_LINEAR;
-         samplerInfo.minFilter = VK_FILTER_LINEAR;
+        samplerInfo.magFilter = VK_FILTER_LINEAR;
+        samplerInfo.minFilter = VK_FILTER_LINEAR;
 
-         samplerInfo.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-         samplerInfo.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-         samplerInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        samplerInfo.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        samplerInfo.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        samplerInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
 
-         samplerInfo.anisotropyEnable = VK_FALSE;
-         samplerInfo.maxAnisotropy = 1.0f;
+        samplerInfo.anisotropyEnable = VK_FALSE;
+        samplerInfo.maxAnisotropy = 1.0f;
 
-         samplerInfo.borderColor = VK_BORDER_COLOR_INT_OPAQUE_BLACK;
-         samplerInfo.unnormalizedCoordinates = VK_FALSE;
-         samplerInfo.compareEnable = VK_FALSE;
-         samplerInfo.compareOp = VK_COMPARE_OP_ALWAYS;
+        samplerInfo.borderColor = VK_BORDER_COLOR_INT_OPAQUE_BLACK;
+        samplerInfo.unnormalizedCoordinates = VK_FALSE;
+        samplerInfo.compareEnable = VK_FALSE;
+        samplerInfo.compareOp = VK_COMPARE_OP_ALWAYS;
 
-         samplerInfo.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
-         samplerInfo.mipLodBias = 0.0f;
-         samplerInfo.minLod = 0.0f;
-         samplerInfo.maxLod = 0.0f;
+        samplerInfo.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+        samplerInfo.mipLodBias = 0.0f;
+        samplerInfo.minLod = 0.0f;
+        samplerInfo.maxLod = 0.0f;
 
-         if (vkCreateSampler(device, &samplerInfo, nullptr, &targetSampler) != VK_SUCCESS) {
-             throw std::runtime_error("failed to create texture sampler!");
-         }
+        if (vkCreateSampler(device, &samplerInfo, nullptr, &targetSampler) != VK_SUCCESS) {
+            throw std::runtime_error("failed to create texture sampler!");
+        }
     }
 
     void RendererRayTraced::createMortonCodeDescriptors() {
@@ -437,7 +437,7 @@ namespace vve {
         pdfEstimationDescriptors->addDescriptorInput(sort_elements_A->getDescriptorInput(4, VK_SHADER_STAGE_COMPUTE_BIT));
 
         pdfEstimationDescriptors->addDescriptorInput(pdfNearest->getDescriptorInput(5, VK_SHADER_STAGE_COMPUTE_BIT));
-        
+
 
         pdfEstimationDescriptors->finalize();
     }
@@ -561,7 +561,7 @@ namespace vve {
         //objectManager = new ObjectManager("Object Manager",m_engine, device, physicalDevice, commandManager, m_asProperties);
 
         auto objectManagerUnique = std::make_unique<ObjectManager>("Object Manager", m_engine, device, physicalDevice, commandManager, m_asProperties);
-        objectManager = objectManagerUnique.get();  
+        objectManager = objectManagerUnique.get();
         m_engine.RegisterSystem(std::move(objectManagerUnique));
 
 
@@ -595,15 +595,15 @@ namespace vve {
         normalTarget = new RenderTarget(swapchain->getExtent().width, swapchain->getExtent().height, VK_FORMAT_R16G16B16A16_SFLOAT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT, VK_IMAGE_ASPECT_COLOR_BIT, commandManager, device, physicalDevice);
         trueNormalTarget = new RenderTarget(swapchain->getExtent().width, swapchain->getExtent().height, VK_FORMAT_R16G16B16A16_SFLOAT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT, VK_IMAGE_ASPECT_COLOR_BIT, commandManager, device, physicalDevice);
         specTarget = new RenderTarget(swapchain->getExtent().width, swapchain->getExtent().height, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT, VK_IMAGE_ASPECT_COLOR_BIT, commandManager, device, physicalDevice);
-        positionTarget = new RenderTarget(swapchain->getExtent().width, swapchain->getExtent().height, VK_FORMAT_R32G32B32A32_SFLOAT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, VK_IMAGE_ASPECT_COLOR_BIT, commandManager, device, physicalDevice, VkClearColorValue{{-std::numeric_limits<float>::infinity(),-std::numeric_limits<float>::infinity(),-std::numeric_limits<float>::infinity(),1.0}});
+        positionTarget = new RenderTarget(swapchain->getExtent().width, swapchain->getExtent().height, VK_FORMAT_R32G32B32A32_SFLOAT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, VK_IMAGE_ASPECT_COLOR_BIT, commandManager, device, physicalDevice, VkClearColorValue{ { -std::numeric_limits<float>::infinity(),-std::numeric_limits<float>::infinity(),-std::numeric_limits<float>::infinity(),1.0 } });
         shadingNormalTarget = new RenderTarget(swapchain->getExtent().width, swapchain->getExtent().height, VK_FORMAT_R16G16B16A16_SFLOAT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT, VK_IMAGE_ASPECT_COLOR_BIT, commandManager, device, physicalDevice);
 
         //reprojection
         lightingPreviousTarget = new RenderTarget(swapchain->getExtent().width, swapchain->getExtent().height, VK_FORMAT_R16G16B16A16_SFLOAT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT, commandManager, device, physicalDevice);
         lightingReprojectedTarget = new RenderTarget(swapchain->getExtent().width, swapchain->getExtent().height, VK_FORMAT_R16G16B16A16_SFLOAT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT, VK_IMAGE_ASPECT_COLOR_BIT, commandManager, device, physicalDevice);
-        positionPreviousTarget = new RenderTarget(swapchain->getExtent().width, swapchain->getExtent().height, VK_FORMAT_R32G32B32A32_SFLOAT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT, commandManager, device, physicalDevice, VkClearColorValue{ {-std::numeric_limits<float>::infinity(),-std::numeric_limits<float>::infinity(),-std::numeric_limits<float>::infinity(),1.0} });
+        positionPreviousTarget = new RenderTarget(swapchain->getExtent().width, swapchain->getExtent().height, VK_FORMAT_R32G32B32A32_SFLOAT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT, commandManager, device, physicalDevice, VkClearColorValue{ { -std::numeric_limits<float>::infinity(),-std::numeric_limits<float>::infinity(),-std::numeric_limits<float>::infinity(),1.0 } });
         reprojectionErrorTarget = new RenderTarget(swapchain->getExtent().width, swapchain->getExtent().height, VK_FORMAT_R8_UNORM, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT, VK_IMAGE_ASPECT_COLOR_BIT, commandManager, device, physicalDevice);
-        positionReprojectedTarget = new RenderTarget(swapchain->getExtent().width, swapchain->getExtent().height, VK_FORMAT_R32G32B32A32_SFLOAT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT, VK_IMAGE_ASPECT_COLOR_BIT, commandManager, device, physicalDevice, VkClearColorValue{ {-std::numeric_limits<float>::infinity(),-std::numeric_limits<float>::infinity(),-std::numeric_limits<float>::infinity(),1.0} });
+        positionReprojectedTarget = new RenderTarget(swapchain->getExtent().width, swapchain->getExtent().height, VK_FORMAT_R32G32B32A32_SFLOAT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT, VK_IMAGE_ASPECT_COLOR_BIT, commandManager, device, physicalDevice, VkClearColorValue{ { -std::numeric_limits<float>::infinity(),-std::numeric_limits<float>::infinity(),-std::numeric_limits<float>::infinity(),1.0 } });
         //restir
 
 
@@ -698,7 +698,7 @@ namespace vve {
 
         raytracer_direct = new PiplineRaytraced(device, physicalDevice, commandManager, m_rtProperties, commonDescriptors, rtDescriptors, rtTargetsDescriptors, swapchain->getExtent(), "shaders/PathTracing/raygen_direct.rgen.spv", VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
         raytracer_indirect = new PiplineRaytraced(device, physicalDevice, commandManager, m_rtProperties, commonDescriptors, rtDescriptors, rtTargetsDescriptors, swapchain->getExtent(), "shaders/PathTracing/raygen_indirect.rgen.spv", VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
-        
+
 
         raytracer_direct->bindRenderTarget(albedoTarget);
         raytracer_direct->bindRenderTarget(normalTarget);
@@ -812,7 +812,7 @@ namespace vve {
 
 
         createReprojectPassDescriptors();
-        reprojectionPass = new PipelineFilter(device, physicalDevice, commandManager, reprojectionPassDescriptors, swapchain->getExtent(), VkExtent2D(16,16), "shaders/PathTracing/reprojectionPass.spv", VK_PIPELINE_STAGE_RAY_TRACING_SHADER_BIT_KHR);
+        reprojectionPass = new PipelineFilter(device, physicalDevice, commandManager, reprojectionPassDescriptors, swapchain->getExtent(), VkExtent2D(16, 16), "shaders/PathTracing/reprojectionPass.spv", VK_PIPELINE_STAGE_RAY_TRACING_SHADER_BIT_KHR);
         reprojectionPass->bindRenderTarget(positionTarget);
         reprojectionPass->bindRenderTarget(positionPreviousTarget);
         reprojectionPass->bindRenderTarget(lightingPreviousTarget);
@@ -846,7 +846,7 @@ namespace vve {
         vplGenerationRandomReplacment = new PiplineRaytraced(device, physicalDevice, commandManager, m_rtProperties, commonDescriptors, instantRadiosityDescriptors, vplGenerationDescriptors, vplCacheSize, "shaders/PathTracing/raygen_vpl_generation_random_replacment.rgen.spv", VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
         restirGI_spatial->bindRenderTarget(normalTarget);
         restirGI_spatial->bindRenderTarget(positionTarget);
-        
+
         vplGenerationRandomReplacment->initRayTracingPipeline();
 
         restir_IR_temporal = new PiplineRaytraced(device, physicalDevice, commandManager, m_rtProperties, commonDescriptors, instantRadiosityDescriptors, restirIR_temporal_descriptors, swapchain->getExtent(), "shaders/PathTracing/raygen_restir_IR_temporal.rgen.spv", VK_PIPELINE_STAGE_RAY_TRACING_SHADER_BIT_KHR);
@@ -911,7 +911,7 @@ namespace vve {
 
         //pdf estimation    
         createMortonCodeDescriptors();
-        
+
         createSortDescriptorsAB();
         createSortDescriptorsBA();
         createHistogramDescriptorsAB();
@@ -981,7 +981,7 @@ namespace vve {
 
         vplGenerationEvolutionaryReplacment->initRayTracingPipeline();
 
-        
+
         //get render Settings
 
 
@@ -1013,13 +1013,13 @@ namespace vve {
             m_vulkanStateHandle = handleV;
             m_vkState = stateV;
         }
-        
+
 
 
 
         m_vkState().m_instance = instance;
         m_vkState().m_device = device;
-        
+
         m_vkState().m_depthMapFormat = VK_FORMAT_D32_SFLOAT;
 
         vvh::SwapChain engineSwapchain;
@@ -1033,13 +1033,13 @@ namespace vve {
             .m_swapChain = engineSwapchain,
             .m_clear = false,
             .m_renderPass = imguiRenderPass
-        });
+            });
 
         swapchain->createImGuiFramebuffers(depthTarget, imguiRenderPass);
 
         engineSwapchain.m_swapChainFramebuffers = swapchain->getImguiFrameBuffer();
         m_vkState().m_swapChain = engineSwapchain;
-        
+
 
         m_vkState().m_physicalDevice = physicalDevice;
         m_vkState().m_graphicsQueue = graphicsQueue;
@@ -1061,15 +1061,20 @@ namespace vve {
 
         vvh::setVolkInstance(instance);
 
-       
+
 
         return false;
+    }
+
+    void RendererRayTraced::refresh() {
+        lightingPreviousTarget->recreateRenderTarget(swapchain->getExtent().width, swapchain->getExtent().height);
+        positionPreviousTarget->recreateRenderTarget(swapchain->getExtent().width, swapchain->getExtent().height);
     }
 
     void RendererRayTraced::resizeWindow() {
         vkDeviceWaitIdle(device);
         swapchain->recreateSwapChain();
-        
+
 
         for (RenderTarget* target : allTargets) {
             target->recreateRenderTarget(swapchain->getExtent().width, swapchain->getExtent().height);
@@ -1088,7 +1093,7 @@ namespace vve {
         rtTargetsDescriptors->update();
         combinePassDescriptors->update();
         reprojectionPassDescriptors->update();
-        restir_temporal_descriptors->update(); 
+        restir_temporal_descriptors->update();
         restir_spatial_descriptors->update();
         restirGI_temporal_descriptors->update();
         restirGI_spatial_descriptors->update();
@@ -1144,6 +1149,12 @@ namespace vve {
         if (result == VK_ERROR_OUT_OF_DATE_KHR) {
             resizeWindow();
         }
+        
+        if (m_renderSettings().refresh) {
+            resizeWindow();
+            m_renderSettings().refresh = false;
+        }
+        
         else if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR) {
             std::cout << std::to_string(result);
             throw std::runtime_error("failed to acquire swap chain image! VkResult: " + std::to_string(result));
@@ -1171,7 +1182,7 @@ namespace vve {
             if (m_renderSettings().domain == vvh::IlluminationDomain::COMBINED || m_renderSettings().domain == vvh::IlluminationDomain::DIRECT) {
                 restir_temporal->recordCommandBuffer(currentFrame);
                 restir_spatial->recordCommandBuffer(currentFrame);
-            }   
+            }
             if (m_renderSettings().domain == vvh::IlluminationDomain::COMBINED || m_renderSettings().domain == vvh::IlluminationDomain::INDIRECT) {
                 restirGI_temporal->recordCommandBuffer(currentFrame);
                 restirGI_spatial->recordCommandBuffer(currentFrame);
@@ -1222,10 +1233,10 @@ namespace vve {
 
                 vplGenerationEvolutionaryReplacment->recordCommandBuffer(currentFrame);
             }
-            
+
             break;
         }
-        case vvh::RenderMethode::IRTESTING: 
+        case vvh::RenderMethode::IRTESTING:
         {
             InstantRadiosityTesting->recordCommandBuffer(currentFrame);
             break;
@@ -1250,7 +1261,7 @@ namespace vve {
 
             pdfEstimation->recordCommandBuffer(currentFrame);
 
-            
+
             /*
             std::vector<uint32_t> sotedMortonCodes = sort_elements_A->getData(currentFrame);
 
@@ -1426,7 +1437,7 @@ namespace vve {
 
         return false;
     }
-    
+
 
     bool RendererRayTraced::OnRenderNextFrame(Message message) {
 
@@ -1438,9 +1449,17 @@ namespace vve {
 
         VkResult result = swapchain->presentImage(currentFrame, commandManager->getRenderFinishedSemaphores(currentFrame));
 
+        if (m_renderSettings().refresh) {
+            resizeWindow();
+            m_renderSettings().refresh = false;
+        }
+
         if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR) {
             resizeWindow();
         }
+        
+
+        
         else if (result != VK_SUCCESS) {
             throw std::runtime_error("failed to present swap chain image!");
         }

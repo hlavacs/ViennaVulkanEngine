@@ -296,6 +296,8 @@ namespace vvh {
 		int candidateSamplesRestirLVC = 16;
 		int spatialSamplesRestirLVC = 24;
 		int spatialRadiusRestirLVC = 12;
+
+		bool refresh = false;
 	};
 
 	struct VRTMaterial {

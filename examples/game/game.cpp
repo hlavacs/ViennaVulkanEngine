@@ -130,35 +130,6 @@ class MyGame : public vve::System {
         };
     
         bool OnUpdate( Message& message ) {
-            /*
-            auto msg = message.template GetData<vve::System::MsgUpdate>();
-            m_time_left -= static_cast<float>(msg.m_dt);
-            auto pos = m_registry.Get<vve::Position&>(m_cameraNodeHandle);
-            pos().z = 0.5f;
-            if( m_state == State::STATE_RUNNING ) {
-                if( m_time_left <= 0.0f ) { 
-                    m_state = State::STATE_DEAD; 
-
-                    m_engine.PlaySound( vve::Filename{"assets/sounds/dance.mp3"}, 0, 50 );
-                    m_engine.PlaySound( vve::Filename{"assets/sounds/gameover.wav"}, 1, 50 );
-                    return false;
-                }
-                auto posCube = m_registry.Get<vve::Position&>(m_handleCube);
-                float distance = glm::length( vec2_t{pos().x, pos().y} - vec2_t{posCube().x, posCube().y} );
-                if( distance < 1.5f) {
-                    m_cubes_left--;
-                    posCube().x = static_cast<float>(nextRandom());
-                    posCube().y = static_cast<float>(nextRandom());
-                    if( m_cubes_left == 0 ) {
-                        m_time_left += 20;
-                        m_cubes_left = c_number_cubes;
-                        m_engine.PlaySound( vve::Filename{"assets/sounds/bell.wav"}, 1 );
-                    } else {
-                        m_engine.PlaySound( vve::Filename{"assets/sounds/explosion.wav"}, 1 );
-                    }
-                }
-            }
-            */
             return false;
         }
     
@@ -232,7 +203,11 @@ class MyGame : public vve::System {
 
                 ImGui::EndCombo();
             }
-            
+
+            if (ImGui::Button("Refresh"))
+            {
+                m_renderSettings().refresh = true;
+            }
             
             return false;
         }

@@ -54,6 +54,12 @@ namespace vve {
 		images[currentFrame]->recordClearImage(currentFrame);
 	}
 
+	void RenderTarget::recordClearRenderTargetAllFrames(int currentFrame) {
+		for (Image* image : images) {
+			image->recordClearImage(currentFrame);
+		}
+	}
+
 
 	PerFrameDescriptorPlacment* RenderTarget::getDescriptorInput(size_t binding, VkShaderStageFlags stageFlags) {
 

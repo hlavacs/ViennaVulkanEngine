@@ -66,6 +66,9 @@ namespace vve {
 		void recreateRenderTarget(uint32_t width, uint32_t height);
 
 		void recordClearRenderTarget(int currentFrame);
+		void recordClearRenderTargetAllFrames(int currentFrame);
+
+		
 		
 		/** @return Clear color value for the target. */
 		VkClearValue getClearColor();
