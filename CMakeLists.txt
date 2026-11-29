@@ -190,8 +190,8 @@ find_package(Vulkan REQUIRED)
 # Vienna Vulkan Post Processing Library
 include(FetchContent)
 FetchContent_Declare(viennavulkanpostprocessinglibrary
-                     URL https://github.com/orcunilker/ViennaVulkanPostProcessingLibrary/archive/e69f3e56beca935ceb257cce6005f6e39847bcb4.tar.gz
-                     URL_HASH SHA256=c50b17fdd502178dc1374a4f7763243545c72d14b443456751f6c4d3d750d44f
+                     URL https://github.com/orcunilker/ViennaVulkanPostProcessingLibrary/archive/edb456314b4eaacf7810b5e94a492cf92156ef6d.tar.gz
+                     URL_HASH SHA256=43e28391bf6fa9010e56445df713a720d0fedd9558456d653cb092a3b0df08e6
                      DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
 FetchContent_MakeAvailable(viennavulkanpostprocessinglibrary)
 set_target_properties(vvppl PROPERTIES POSITION_INDEPENDENT_CODE ON)
