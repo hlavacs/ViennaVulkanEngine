@@ -1123,6 +1123,17 @@ namespace vve {
         engineSwapchain.m_swapChainExtent = swapchain->getExtent();
         engineSwapchain.m_swapChainImageFormat = swapchain->getFormat();
 
+        //crashes for some reason
+        /*
+        VkCommandBuffer singleTimeCommand = commandManager->beginSingleTimeCommand();
+
+        depthTarget->getImage(0)->transitionImageLayout(VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, singleTimeCommand);
+        depthTarget->getImage(1)->transitionImageLayout(VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, singleTimeCommand);
+
+        commandManager->endSingleTimeCommand(singleTimeCommand);
+        */
+        
+
         vvh::RenCreateRenderPass({
             .m_depthFormat = m_vkState().m_depthMapFormat,
             .m_device = m_vkState().m_device,
@@ -1146,18 +1157,18 @@ namespace vve {
         VkResult result = swapchain->acquireNextImage(currentFrame);
         m_vkState().m_imageIndex = swapchain->getImageIndex(currentFrame);
 
+        
         if (result == VK_ERROR_OUT_OF_DATE_KHR) {
             resizeWindow();
-        }
-        
-        if (m_renderSettings().refresh) {
-            resizeWindow();
-            m_renderSettings().refresh = false;
-        }
-        
+        }  
         else if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR) {
             std::cout << std::to_string(result);
             throw std::runtime_error("failed to acquire swap chain image! VkResult: " + std::to_string(result));
+        }
+
+        if (m_renderSettings().refresh) {
+            resizeWindow();
+            m_renderSettings().refresh = false;
         }
 
         commandManager->beginCommand(currentFrame);
@@ -1445,9 +1456,10 @@ namespace vve {
         swapchain->recordImagePresentLayoutTransition(currentFrame);
         commandManager->QueueCommandBufferPresentForExecution(currentFrame);
 
-        commandManager->executeCommand(currentFrame, swapchain->getImageAvailableSemaphore(currentFrame));
+        commandManager->executeCommand(currentFrame, swapchain->getImageAvailableSemaphore(currentFrame), swapchain->getRenderFinishedSemaphore(currentFrame));
 
-        VkResult result = swapchain->presentImage(currentFrame, commandManager->getRenderFinishedSemaphores(currentFrame));
+        VkResult result = swapchain->presentImage(currentFrame);
+
 
         if (m_renderSettings().refresh) {
             resizeWindow();
@@ -1456,10 +1468,7 @@ namespace vve {
 
         if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR) {
             resizeWindow();
-        }
-        
-
-        
+        } 
         else if (result != VK_SUCCESS) {
             throw std::runtime_error("failed to present swap chain image!");
         }

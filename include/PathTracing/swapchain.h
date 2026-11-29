@@ -27,6 +27,7 @@ namespace vve {
         VkRenderPass imguiRenderPass = VK_NULL_HANDLE;
 
         std::vector<VkSemaphore> imageAvailableSemaphores;
+        std::vector<VkSemaphore> renderFinishedSemaphores;
 
         std::vector<uint32_t> imageIndices;
 
@@ -89,13 +90,15 @@ namespace vve {
          * @param currentFrame Frame index.
          * @param renderCompletSemaphore Semaphore to wait on before present.
          */
-        VkResult presentImage(int currentFrame, VkSemaphore renderCompletSemaphore);
+        VkResult presentImage(int currentFrame);
 
         /**
          * @param currentFrame Frame index.
          * @return Image-available semaphore for the frame.
          */
         VkSemaphore getImageAvailableSemaphore(int currentFrame);
+
+        VkSemaphore getRenderFinishedSemaphore(int currentFrame);
 
         void createImGuiFramebuffers(RenderTarget* depthTarget, VkRenderPass imguiRenderPass);
 

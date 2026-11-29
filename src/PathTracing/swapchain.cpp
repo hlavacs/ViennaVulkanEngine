@@ -53,6 +53,7 @@ namespace vve {
     void SwapChain::createSyncObject() {
 
         imageAvailableSemaphores.resize(MAX_FRAMES_IN_FLIGHT);
+        renderFinishedSemaphores.resize(swapChainImages.size());
 
 
         VkSemaphoreCreateInfo semaphoreInfo{};
@@ -69,6 +70,12 @@ namespace vve {
             }
         }
 
+        for (size_t i = 0; i < renderFinishedSemaphores.size(); i++) {
+            if (vkCreateSemaphore(device,&semaphoreInfo,nullptr,&renderFinishedSemaphores[i]) != VK_SUCCESS) {
+                throw std::runtime_error(
+                    "Failed to create render finished semaphore!");
+            }
+        }
     }
 
     SwapChain::SwapChain(VkPhysicalDevice physicalDevice, VkDevice device, VkSurfaceKHR surface, VkQueue presentQueue, CommandManager* commandManager, SDL_Window* window) :
@@ -79,9 +86,14 @@ namespace vve {
     }
 
     SwapChain::~SwapChain() {
-        for (int i = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
-            vkDestroySemaphore(device, imageAvailableSemaphores[i], nullptr);
+        for (auto semaphore : renderFinishedSemaphores) {
+            vkDestroySemaphore(device, semaphore, nullptr);
         }
+
+        for (auto semaphore : imageAvailableSemaphores) {
+            vkDestroySemaphore(device, semaphore, nullptr);
+        }
+
         cleanupSwapChain();
     }
 
@@ -126,11 +138,13 @@ namespace vve {
         images[imageIndices[currentFrame]]->transitionImageLayout(VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, commandManager->getCommandBufferPresent(currentFrame));
     }
 
-    VkResult SwapChain::presentImage(int currentFrame, VkSemaphore renderCompletSemaphore) {
+    VkResult SwapChain::presentImage(int currentFrame) {
         VkPresentInfoKHR presentInfo{};
         presentInfo.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
 
-        VkSemaphore signalSemaphores[] = { renderCompletSemaphore, imageAvailableSemaphores[currentFrame] };
+        VkSemaphore renderCompletSemaphore = getRenderFinishedSemaphore(currentFrame);
+
+        VkSemaphore signalSemaphores[] = { renderCompletSemaphore, imageAvailableSemaphores[currentFrame]};
 
         presentInfo.waitSemaphoreCount = 1;
         presentInfo.pWaitSemaphores = signalSemaphores;
@@ -147,6 +161,10 @@ namespace vve {
 
     VkSemaphore SwapChain::getImageAvailableSemaphore(int currentFrame) {
         return imageAvailableSemaphores[currentFrame];
+    }
+
+    VkSemaphore SwapChain::getRenderFinishedSemaphore(int currentFrame) {
+        return renderFinishedSemaphores[imageIndices[currentFrame]];
     }
 
     void SwapChain::createImGuiFramebuffers(RenderTarget* depthTarget, VkRenderPass imguiRenderPass)

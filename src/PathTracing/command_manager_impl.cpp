@@ -14,10 +14,6 @@ namespace vve {
 	void CommandManager::freeResources() {
 		vkDestroyCommandPool(device, commandPool, nullptr);
 
-		for (auto semaphore : renderFinishedSemaphores) {
-			vkDestroySemaphore(device, semaphore, nullptr);
-		}
-
 		for (auto fence : inFlightFences) {
 			vkDestroyFence(device, fence, nullptr);
 		}
@@ -52,19 +48,14 @@ namespace vve {
 	}
 
 	void CommandManager::createSyncObjects() {
-		renderFinishedSemaphores.resize(MAX_FRAMES_IN_FLIGHT);
 		inFlightFences.resize(MAX_FRAMES_IN_FLIGHT);
-
-		VkSemaphoreCreateInfo semaphoreInfo{};
-		semaphoreInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
 
 		VkFenceCreateInfo fenceInfo{};
 		fenceInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
 		fenceInfo.flags = VK_FENCE_CREATE_SIGNALED_BIT;
 
 		for (size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
-			if (vkCreateSemaphore(device, &semaphoreInfo, nullptr, &renderFinishedSemaphores[i]) != VK_SUCCESS ||
-				vkCreateFence(device, &fenceInfo, nullptr, &inFlightFences[i]) != VK_SUCCESS) {
+			if (vkCreateFence(device, &fenceInfo, nullptr, &inFlightFences[i]) != VK_SUCCESS) {
 
 				throw std::runtime_error("failed to create synchronization objects for a frame!");
 			}
@@ -198,7 +189,7 @@ namespace vve {
 	};
 	
 
-	void CommandManager::executeCommand(int currentFrame, VkSemaphore ImageAvailableSemaphore) {
+	void CommandManager::executeCommand(int currentFrame, VkSemaphore ImageAvailableSemaphore, VkSemaphore renderFinishedSemaphore) {
 
 		if (vkEndCommandBuffer(commandBuffers[currentFrame]) != VK_SUCCESS) {
 			throw std::runtime_error("failed to record command buffer!");
@@ -218,7 +209,7 @@ namespace vve {
 		submitInfo.pWaitDstStageMask = waitStages;
 		submitInfo.commandBufferCount = m_vkState().m_commandBuffersSubmit.size();
 		submitInfo.pCommandBuffers = m_vkState().m_commandBuffersSubmit.data();
-		VkSemaphore signalSemaphores[] = { renderFinishedSemaphores[currentFrame] };
+		VkSemaphore signalSemaphores[] = { renderFinishedSemaphore };
 		submitInfo.signalSemaphoreCount = 1;
 		submitInfo.pSignalSemaphores = signalSemaphores;
 
@@ -255,11 +246,6 @@ namespace vve {
 		}
 	}
 	*/
-
-
-	VkSemaphore CommandManager::getRenderFinishedSemaphores(int currentFrame) {
-		return renderFinishedSemaphores[currentFrame];
-	}
 
 	void CommandManager::waitForFence(int currentFrame) {
 		vkWaitForFences(device, 1, &inFlightFences[currentFrame], VK_TRUE, UINT64_MAX);

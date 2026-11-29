@@ -30,7 +30,6 @@ namespace vve {
 		VkCommandPool commandPool{};
 		std::vector<VkCommandBuffer> commandBuffers{};
 		std::vector<VkCommandBuffer> commandBuffersPresent{};
-		std::vector<VkSemaphore> renderFinishedSemaphores;
 		std::vector<VkFence> inFlightFences;
 
 		vecs::Ref<VulkanState> m_vkState{};
@@ -105,12 +104,7 @@ namespace vve {
 		 * @param currentFrame Frame index.
 		 * @param ImageAvailableSemaphore Semaphore to wait on before rendering.
 		 */
-		void executeCommand(int currentFrame, VkSemaphore ImageAvailableSemaphore);
-		/**
-		 * @param currentFrame Frame index.
-		 * @return Render-finished semaphore for the frame.
-		 */
-		VkSemaphore getRenderFinishedSemaphores(int currentFrame);
+		void executeCommand(int currentFrame, VkSemaphore ImageAvailableSemaphore, VkSemaphore renderFinishedSemaphores);
 		/**
 		 * Wait for the in-flight fence of the frame.
 		 * @param currentFrame Frame index.
