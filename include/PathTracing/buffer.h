@@ -285,6 +285,12 @@ namespace vve {
             : GenericBuffer(usage, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT, allocFlags, device, physicalDevice) {
         }
 
+        RawHostBuffer(VkDeviceSize size, VkBufferUsageFlags usage, VkMemoryAllocateFlags allocFlags, VkDevice& device, VkPhysicalDevice& physicalDevice, VkMemoryPropertyFlags properties)
+            : GenericBuffer(size, usage, properties | VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT, allocFlags, device, physicalDevice) {}
+
+        RawHostBuffer(VkBufferUsageFlags usage, VkMemoryAllocateFlags allocFlags, VkDevice& device, VkPhysicalDevice& physicalDevice, VkMemoryPropertyFlags properties)
+            : GenericBuffer(usage, properties | VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT, allocFlags, device, physicalDevice) {}
+
         /**
          * @param data CPU pointer to initial data.
          * @param count Number of elements (0 is promoted to 1).
@@ -295,6 +301,11 @@ namespace vve {
          */
         RawHostBuffer(const void* data, VkDeviceSize size, VkBufferUsageFlags usage, VkMemoryAllocateFlags allocFlags, VkDevice& device, VkPhysicalDevice& physicalDevice) 
             : GenericBuffer(size, usage, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT, allocFlags, device, physicalDevice) {
+            copyToBuffer(data, size);
+        }
+
+        RawHostBuffer(const void* data, VkDeviceSize size, VkBufferUsageFlags usage, VkMemoryAllocateFlags allocFlags, VkDevice& device, VkPhysicalDevice& physicalDevice, VkMemoryPropertyFlags properties)
+            : GenericBuffer(size, usage, properties | VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT, allocFlags, device, physicalDevice) {
             copyToBuffer(data, size);
         }
 
@@ -311,6 +322,15 @@ namespace vve {
                 initBuffer(size);
             }
             copyToBuffer(data, size);
+        }
+        void resizeBuffer(VkDeviceSize size) {
+            if (size == 0) {
+                size = 1;
+            }
+            if (size > this->size) {
+                destroyBuffer();
+                initBuffer(size);
+            }
         }
     };
 
@@ -338,6 +358,13 @@ namespace vve {
             : RawHostBuffer(sizeof(T)* count, usage, allocFlags, device, physicalDevice), count(count) {
         }
 
+        //allows to specify extra properties
+        HostBuffer(VkBufferUsageFlags usage,  VkMemoryAllocateFlags allocFlags, VkDevice& device, VkPhysicalDevice& physicalDevice, VkMemoryPropertyFlags properties)
+            : RawHostBuffer(usage, allocFlags, device, physicalDevice, properties), count(0) {}
+
+        HostBuffer(size_t count, VkBufferUsageFlags usage, VkMemoryAllocateFlags allocFlags, VkDevice& device, VkPhysicalDevice& physicalDevice, VkMemoryPropertyFlags properties)
+            : RawHostBuffer(sizeof(T)* count, usage, allocFlags, device, physicalDevice, properties), count(count) {}
+
         /**
          * @param data CPU pointer to initial data.
          * @param count Number of elements (0 is promoted to 1).
@@ -350,6 +377,11 @@ namespace vve {
             : RawHostBuffer(data, sizeof(T)* count, usage, allocFlags, device, physicalDevice), count(count) {
         }
 
+        //allows to specify extra properties
+        HostBuffer(const T* data, size_t count, VkBufferUsageFlags usage, VkMemoryAllocateFlags allocFlags, VkDevice& device, VkPhysicalDevice& physicalDevice, VkMemoryPropertyFlags properties)
+            : RawHostBuffer(data, sizeof(T)* count, usage, allocFlags, device, physicalDevice, properties), count(count) {
+        }
+
         /**
          * @param data CPU pointer to data.
          * @param count Number of elements.
@@ -357,6 +389,10 @@ namespace vve {
         void updateBuffer(const T* data, size_t count) {
             this->count = count;
             RawHostBuffer::updateBuffer(data, sizeof(T) * count);
+        }
+        void resizeBuffer(size_t count) {
+            this->count = count;
+            RawHostBuffer::resizeBuffer(sizeof(T) * count);
         }
 
 

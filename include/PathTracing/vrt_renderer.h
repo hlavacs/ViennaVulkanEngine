@@ -84,6 +84,10 @@ namespace vve {
 		/** Handle window resize and swapchain recreation. */
 		void resizeWindow();
 
+		bool savePixelsToPNG(const std::string& filename, const std::vector<uint8_t>& pixels,uint32_t width,uint32_t height,VkFormat format,bool flipVertically = false);
+
+		std::string getRenderFilename();
+
 
 		VkRenderPass imguiRenderPass = VK_NULL_HANDLE;
 
@@ -118,6 +122,12 @@ namespace vve {
 		uint32_t currentFrame = 0;
 		uint32_t nextFrame = 1;
 		bool framebufferResized = false;
+
+		uint32_t framesRemainingPreRender = 50;
+		uint32_t framesRemainingRender = 100;
+		bool isRendering = false;
+		bool isPreRendering = false;
+		bool screenshotRequested = false;
 
 		DescriptorManager* commonDescriptors;
 		DescriptorManager* rtDescriptors;
@@ -168,6 +178,8 @@ namespace vve {
 
 		RenderTargetBuffer<ReservoirIR>* reservoirIR_A;
 		RenderTargetBuffer<ReservoirIR>* reservoirIR_B;
+
+		HostBuffer<uint8_t>* screenshotBuffer;
 
 		PiplineRaytraced* restir_temporal;
 		PiplineRaytraced* restir_spatial;

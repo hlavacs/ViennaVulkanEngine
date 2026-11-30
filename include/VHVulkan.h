@@ -298,6 +298,9 @@ namespace vvh {
 		int spatialRadiusRestirLVC = 12;
 
 		bool refresh = false;
+		bool startRender = false;
+		int accumulatedFramesRender = 100;
+		int preRenderFrames = 50;
 	};
 
 	struct VRTMaterial {

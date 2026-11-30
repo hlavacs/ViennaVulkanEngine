@@ -342,6 +342,91 @@ namespace vve {
         return format;
     }
 
+
+    void Image::copyImageToBuffer(VkBuffer buffer, VkCommandBuffer cmd) {
+
+        // Check whether the image supports transfer operations.
+        if (!(usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT)) {
+            throw std::runtime_error(
+                "Image must have VK_IMAGE_USAGE_TRANSFER_SRC_BIT to be copied to a buffer!"
+            );
+        }
+
+        // This implementation currently supports color images.
+        if (!(aspectFlags & VK_IMAGE_ASPECT_COLOR_BIT)) {
+            throw std::runtime_error(
+                "copyImageToBuffer() currently only supports color images!"
+            );
+        }
+
+        if (buffer == VK_NULL_HANDLE) {
+            throw std::runtime_error("Invalid destination buffer!");
+        }
+
+        // Remember the original image layout.
+        VkImageLayout originalLayout = currentLayout;
+
+        if (originalLayout == VK_IMAGE_LAYOUT_UNDEFINED ||
+            originalLayout == VK_IMAGE_LAYOUT_PREINITIALIZED) {
+            throw std::runtime_error(
+                "Cannot copy image contents from an uninitialized image!"
+            );
+        }
+
+        // Transition image to transfer source layout.
+        transitionImageLayout(VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,cmd);
+
+        // Describe the image-to-buffer copy operation.
+        VkBufferImageCopy region{};
+
+        region.bufferOffset = 0;
+        region.bufferRowLength = 0;
+        region.bufferImageHeight = 0;
+
+        region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        region.imageSubresource.mipLevel = 0;
+        region.imageSubresource.baseArrayLayer = 0;
+        region.imageSubresource.layerCount = 1;
+
+        region.imageOffset = { 0, 0, 0 };
+
+        region.imageExtent = {
+            width,
+            height,
+            1
+        };
+
+        // Copy image contents into the destination buffer.
+        vkCmdCopyImageToBuffer(
+            cmd,
+            image,
+            VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+            buffer,
+            1,
+            &region
+        );
+
+        // Restore the original image layout.
+        transitionImageLayout(originalLayout, cmd);
+    }
+
+    void Image::copyImageToBuffer(VkBuffer buffer) {
+
+        VkCommandBuffer cmd = commandManager->beginSingleTimeCommand();
+
+        copyImageToBuffer(buffer, cmd);
+
+        commandManager->endSingleTimeCommand(cmd);
+    }
+
+
+    void Image::recordCopyImageToBuffer(VkBuffer buffer, int currentFrame) {
+
+        VkCommandBuffer cmd = commandManager->getCommandBuffer(currentFrame);
+
+        copyImageToBuffer(buffer, cmd);
+    }
+
     uint32_t Image::BytesPerPixel() {
         switch (format) {
             // ---- 8-bit per channel formats ----

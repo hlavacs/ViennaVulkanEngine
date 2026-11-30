@@ -33,7 +33,6 @@ namespace vve {
         void createImage();
         void createImageView();
         void copyBufferToImage(VkBuffer& buffer);
-        uint32_t BytesPerPixel();
 
 
 
@@ -71,6 +70,9 @@ namespace vve {
 
 
     public:
+
+        uint32_t BytesPerPixel();
+
         /**
          * Create an owned image with allocated memory.
          * @param width Image width in pixels.
@@ -210,6 +212,15 @@ namespace vve {
 
         /** @return Image format. */
         VkFormat getFormat();
+
+        // Copies image contents into a Vulkan buffer using an existing command buffer.
+        void copyImageToBuffer(VkBuffer buffer, VkCommandBuffer cmd);
+
+        // Copies image contents into a Vulkan buffer using a single-time command buffer.
+        void copyImageToBuffer(VkBuffer buffer);
+
+        // Records an image-to-buffer copy into the command buffer of a frame.
+        void recordCopyImageToBuffer(VkBuffer buffer, int currentFrame);
 
         /** Release owned image resources. */
         ~Image();

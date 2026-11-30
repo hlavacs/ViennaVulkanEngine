@@ -215,6 +215,26 @@ class MyGame : public vve::System {
             {
                 m_renderSettings().refresh = true;
             }
+
+            if (ImGui::Button("Render"))
+            {
+                m_renderSettings().refresh = true;
+                m_renderSettings().startRender = true;
+            }
+
+            static int accumulatedFramesRender = 100;
+
+            if (ImGui::InputInt("Number of accumulated frames for render", &accumulatedFramesRender))
+            {
+                m_renderSettings().accumulatedFramesRender = accumulatedFramesRender;
+            }
+
+            static int preRenderFrames = 50;
+
+            if (ImGui::InputInt("Number of frames before starting render", &preRenderFrames))
+            {
+                m_renderSettings().preRenderFrames = preRenderFrames;
+            }
             
             return false;
         }

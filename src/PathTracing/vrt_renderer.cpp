@@ -609,7 +609,7 @@ namespace vve {
         positionReprojectedTarget = new RenderTarget(swapchain->getExtent().width, swapchain->getExtent().height, VK_FORMAT_R32G32B32A32_SFLOAT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT, VK_IMAGE_ASPECT_COLOR_BIT, commandManager, device, physicalDevice, VkClearColorValue{ { -std::numeric_limits<float>::infinity(),-std::numeric_limits<float>::infinity(),-std::numeric_limits<float>::infinity(),1.0 } });
         
         
-        accumulatedFrameCount = new RenderTarget(swapchain->getExtent().width, swapchain->getExtent().height, VK_FORMAT_R8_UINT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, VK_IMAGE_ASPECT_COLOR_BIT, commandManager, device, physicalDevice);
+        accumulatedFrameCount = new RenderTarget(swapchain->getExtent().width, swapchain->getExtent().height, VK_FORMAT_R32_UINT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, VK_IMAGE_ASPECT_COLOR_BIT, commandManager, device, physicalDevice);
 
         //restir
 
@@ -990,6 +990,10 @@ namespace vve {
 
         vplGenerationEvolutionaryReplacment->initRayTracingPipeline();
 
+        //setup screenshot buffer
+        VkDeviceSize imageSize =static_cast<VkDeviceSize>(swapchain->getExtent().width) * swapchain->getExtent().width * combinedTarget->getImage(0)->BytesPerPixel();
+        screenshotBuffer = new HostBuffer<uint8_t>(static_cast<size_t>(imageSize),VK_BUFFER_USAGE_TRANSFER_DST_BIT,0,device, physicalDevice, VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+
 
         //get render Settings
 
@@ -1131,6 +1135,10 @@ namespace vve {
         engineSwapchain.m_swapChain = swapchain->getSwapchain();
         engineSwapchain.m_swapChainExtent = swapchain->getExtent();
         engineSwapchain.m_swapChainImageFormat = swapchain->getFormat();
+
+        
+        VkDeviceSize imageSize = static_cast<VkDeviceSize>(swapchain->getExtent().width) * swapchain->getExtent().width * combinedTarget->getImage(0)->BytesPerPixel();
+        screenshotBuffer->resizeBuffer(imageSize);
 
         //crashes for some reason
         /*
@@ -1337,7 +1345,7 @@ namespace vve {
         lightingPreviousTarget->getImage(nextFrame)->recordCopyFromImage(accumulatedLightingTarget->getImage(currentFrame), VK_IMAGE_LAYOUT_GENERAL, currentFrame);
         positionPreviousTarget->getImage(nextFrame)->recordCopyFromImage(positionTarget->getImage(currentFrame), VK_IMAGE_LAYOUT_GENERAL, currentFrame);
 
-        accumulatedFrameCount->getImage(nextFrame)->recordCopyFromImage(accumulatedFrameCount->getImage(currentFrame), VK_IMAGE_LAYOUT_GENERAL, currentFrame);
+       
 
         reservoirDI_A->getBuffer(nextFrame)->recordCopyFromBuffer(reservoirDI_B->getBuffer(currentFrame), currentFrame);
         reservoirGI_A->getBuffer(nextFrame)->recordCopyFromBuffer(reservoirGI_B->getBuffer(currentFrame), currentFrame);
@@ -1350,6 +1358,31 @@ namespace vve {
         //swapchain->recordImageTransfer(currentFrame, albedoTarget);
 
         RtTarget->recordClearRenderTarget(currentFrame);
+
+        if (isRendering) {
+            framesRemainingRender--;
+
+            if (framesRemainingRender == 0) {
+                isRendering = false;
+                accumulatedFrameCount->recordClearRenderTarget(currentFrame);
+                screenshotRequested = true;
+            }
+        }
+
+
+        if (isPreRendering) {
+            framesRemainingPreRender--;
+
+            if (framesRemainingPreRender == 0) {
+                isPreRendering = false;
+                isRendering = true;
+                accumulatedFrameCount->recordClearRenderTarget(currentFrame);
+            }
+        }
+
+        accumulatedFrameCount->getImage(nextFrame)->recordCopyFromImage(accumulatedFrameCount->getImage(currentFrame), VK_IMAGE_LAYOUT_GENERAL, currentFrame);
+
+
 
         //imgui will queue its command buffer after this
         commandManager->QueueCommandBufferForExecution(currentFrame);
@@ -1390,7 +1423,13 @@ namespace vve {
             break;
         }
 
-        ubo.maxAccumulatedFrames = m_renderSettings().maxAccumulatedFrames;
+        if (isRendering) {
+            ubo.maxAccumulatedFrames = m_renderSettings().accumulatedFramesRender;
+        }
+        else {
+            ubo.maxAccumulatedFrames = m_renderSettings().maxAccumulatedFrames;
+        }
+       
         ubo.directSampleCount = m_renderSettings().directSampleCount;
         ubo.indirectSampleCountForward = m_renderSettings().indirectSampleCountForward;
         ubo.indirectSampleCountBidirectional = m_renderSettings().indirectSampleCountBidirectional;
@@ -1457,11 +1496,24 @@ namespace vve {
             limitDescriptors->update();
         }
 
+        if (m_renderSettings().startRender) {
+            m_renderSettings().startRender = false;
+
+            isPreRendering = true;
+            framesRemainingPreRender = m_renderSettings().preRenderFrames;
+            framesRemainingRender = m_renderSettings().accumulatedFramesRender;
+        }
+
         return false;
     }
 
 
     bool RendererRayTraced::OnRenderNextFrame(Message message) {
+
+        //copy render result to a host visible buffer
+        if (screenshotRequested) {
+            combinedTarget->getImage(currentFrame)->recordCopyImageToBuffer(screenshotBuffer->getBuffer(),currentFrame);
+        }
 
         //transition swapchain image to present optimal
         swapchain->recordImagePresentLayoutTransition(currentFrame);
@@ -1470,6 +1522,22 @@ namespace vve {
         commandManager->executeCommand(currentFrame, swapchain->getImageAvailableSemaphore(currentFrame), swapchain->getRenderFinishedSemaphore(currentFrame));
 
         VkResult result = swapchain->presentImage(currentFrame);
+
+        //save the render result to file
+        if (screenshotRequested) {
+            //notice getData does wait for the device to idle and is therefore save
+            std::vector<uint8_t> pixels = screenshotBuffer->getData();
+
+            std::string filename = getRenderFilename();
+
+            std::filesystem::path absolutePath = std::filesystem::absolute(filename);
+
+            std::cout << "Saving Render to: " << absolutePath << std::endl;
+
+            savePixelsToPNG(filename, pixels, swapchain->getExtent().width, swapchain->getExtent().height, combinedTarget->getFormat(), false);
+
+            screenshotRequested = false;
+        }
 
 
         if (m_renderSettings().refresh) {
@@ -1635,6 +1703,181 @@ namespace vve {
         presentQueueIndex = vkbDevice.get_queue_index(vkb::QueueType::present).value();
 
         volkLoadDevice(device);
+    }
+
+    bool RendererRayTraced::savePixelsToPNG(
+        const std::string& filename,
+        const std::vector<uint8_t>& pixels,
+        uint32_t width,
+        uint32_t height,
+        VkFormat format,
+        bool flipVertically)
+    {
+        if (width == 0 || height == 0 || pixels.empty()) {
+            return false;
+        }
+
+        // Determine the number of channels and whether channel order
+        // needs to be converted from BGR(A) to RGB(A).
+        int channels = 0;
+        bool bgra = false;
+        bool bgr = false;
+
+        switch (format) {
+
+        case VK_FORMAT_R8_UNORM:
+            channels = 1;
+            break;
+
+        case VK_FORMAT_R8G8_UNORM:
+            channels = 2;
+            break;
+
+        case VK_FORMAT_R8G8B8_UNORM:
+        case VK_FORMAT_R8G8B8_SRGB:
+            channels = 3;
+            break;
+
+        case VK_FORMAT_B8G8R8_UNORM:
+        case VK_FORMAT_B8G8R8_SRGB:
+            channels = 3;
+            bgr = true;
+            break;
+
+        case VK_FORMAT_R8G8B8A8_UNORM:
+        case VK_FORMAT_R8G8B8A8_SRGB:
+            channels = 4;
+            break;
+
+        case VK_FORMAT_B8G8R8A8_UNORM:
+        case VK_FORMAT_B8G8R8A8_SRGB:
+            channels = 4;
+            bgra = true;
+            break;
+
+        default:
+            throw std::runtime_error(
+                "Unsupported Vulkan format for 8-bit PNG output!"
+            );
+        }
+
+        // Validate dimensions and prevent integer overflow.
+        if (width > static_cast<uint32_t>(std::numeric_limits<int>::max()) ||
+            height > static_cast<uint32_t>(std::numeric_limits<int>::max())) {
+            return false;
+        }
+
+        const size_t rowSize = static_cast<size_t>(width) * channels;
+
+        if (rowSize > static_cast<size_t>(std::numeric_limits<int>::max()) ||
+            height > std::numeric_limits<size_t>::max() / rowSize) {
+            return false;
+        }
+
+        const size_t expectedSize = rowSize * height;
+
+        if (pixels.size() < expectedSize) {
+            return false;
+        }
+
+        // Create a copy only when conversion or flipping is necessary.
+        std::vector<uint8_t> convertedPixels;
+
+        const uint8_t* imageData = pixels.data();
+
+        if (bgra || bgr || flipVertically) {
+
+            convertedPixels.assign(
+                pixels.begin(),
+                pixels.begin() + expectedSize
+            );
+
+            // Convert BGR(A) to RGB(A).
+            if (bgra || bgr) {
+                for (size_t i = 0; i < expectedSize; i += channels) {
+                    std::swap(
+                        convertedPixels[i],
+                        convertedPixels[i + 2]
+                    );
+                }
+            }
+
+            // Flip rows vertically if requested.
+            if (flipVertically) {
+                std::vector<uint8_t> row(rowSize);
+
+                for (uint32_t y = 0; y < height / 2; ++y) {
+
+                    uint8_t* top = convertedPixels.data() + y * rowSize;
+
+                    uint8_t* bottom =
+                        convertedPixels.data() +
+                        (height - 1 - y) * rowSize;
+
+                    std::copy(top, top + rowSize, row.begin());
+
+                    std::copy(
+                        bottom,
+                        bottom + rowSize,
+                        top
+                    );
+
+                    std::copy(
+                        row.begin(),
+                        row.end(),
+                        bottom
+                    );
+                }
+            }
+
+            imageData = convertedPixels.data();
+        }
+
+        // Write PNG.
+        return stbi_write_png(
+            filename.c_str(),
+            static_cast<int>(width),
+            static_cast<int>(height),
+            channels,
+            imageData,
+            static_cast<int>(rowSize)
+        ) != 0;
+    }
+
+    std::string RendererRayTraced::getRenderFilename() {
+        std::string filename = "renders/";
+
+
+        switch (m_renderSettings().methode) {
+        case vvh::RenderMethode::PATHTRACING:
+            filename += "Pathtracing_";
+            break;
+        case vvh::RenderMethode::RESTIR:
+            filename += "ReSTIR_";
+            break;
+        case vvh::RenderMethode::RESTIRIR:
+            filename += "ReSTIR_IR_";
+            break;
+        }
+
+        switch (m_renderSettings().domain) {
+        case vvh::IlluminationDomain::COMBINED:
+            filename += "Combined_";
+            break;
+        case vvh::IlluminationDomain::DIRECT:
+            filename += "Direct_";
+            break;
+        case vvh::IlluminationDomain::INDIRECT:
+            filename += "Indirect_";
+            break;
+        }
+
+
+        filename += std::to_string(m_renderSettings().accumulatedFramesRender);
+
+        filename += "_frames.png";
+
+        return filename;
     }
 
 
