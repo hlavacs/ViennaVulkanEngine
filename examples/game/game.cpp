@@ -235,6 +235,80 @@ class MyGame : public vve::System {
             {
                 m_renderSettings().preRenderFrames = preRenderFrames;
             }
+
+            if (ImGui::Button("Jump To preset view"))
+            {
+                mat4_t rotation = mat4_t{ glm::rotate(mat4_t{ 1.0f }, 3.14152f / 2.0f, vec3_t{ 1.0f, 0.0f, 0.0f }) };
+                rotation = glm::rotate(rotation, -3.14152f / 2.0f, vec3_t{ 0.0f, 1.0f, 0.0f });
+                m_registry.Get<vve::Rotation&>(m_cameraHandle)() = mat3_t{ rotation };
+                auto pos = m_registry.Get<vve::Position&>(m_cameraNodeHandle);
+                pos() = vec3_t(-11.0f, 3.5f, 1.9f);
+            }
+
+
+            static bool useTemporalReuse = true;
+            static bool useSpatialReuse = true;
+            static bool useUnbiased = false;
+            static bool useVisibilityUnbiased = true;
+            static bool useVisibilityCandidate = true;
+            static bool useVisibilityTemporal = true;
+            static int candidateSamplesRestirDi = 32;
+            static int spatialSamplesRestirDI = 5;
+            static int spatialRadiusRestirDI = 8;
+
+            if (m_renderSettings().methode == vvh::RenderMethode::RESTIR || m_renderSettings().methode == vvh::RenderMethode::RESTIRIR) {
+
+                if (ImGui::Checkbox("Use Temporal Reuse", &useTemporalReuse))
+                {
+                    m_renderSettings().useTemporalReuse = useTemporalReuse;
+                }
+                if (ImGui::Checkbox("Use Sppatial Reuse", &useSpatialReuse))
+                {
+                    m_renderSettings().useSpatialReuse = useSpatialReuse;
+                }
+
+                if (ImGui::Checkbox("Unbiased Restir", &useUnbiased))
+                {
+                    m_renderSettings().useUnbiased = useUnbiased;
+                }
+
+                if (useUnbiased) {
+                    if (ImGui::Checkbox("Use Visibility", &useVisibilityUnbiased))
+                    {
+                        m_renderSettings().useVisibilityUnbiased = useVisibilityUnbiased;
+                    }
+                }
+                else {
+                    if (ImGui::Checkbox("Use Visibility for selected candidate", &useVisibilityCandidate))
+                    {
+                        m_renderSettings().useVisibilityCandidate = useVisibilityCandidate;
+                    }
+          
+                    if (ImGui::Checkbox("Use Visibility for temporal sample", &useVisibilityTemporal))
+                    {
+                        m_renderSettings().useVisibilityTemporal = useVisibilityTemporal;
+                    }
+                }
+                
+
+                if (ImGui::InputInt("Candidate Count for Direct Illumination", &candidateSamplesRestirDi))
+                {
+                    m_renderSettings().candidateSamplesRestirDi = candidateSamplesRestirDi;
+                }
+                if (ImGui::InputInt("Number of Neighbours used for reuse", &spatialSamplesRestirDI))
+                {
+                    m_renderSettings().spatialSamplesRestirDI = spatialSamplesRestirDI;
+                }
+                if (ImGui::InputInt("Radius used for spatial reuse", &spatialRadiusRestirDI))
+                {
+                    m_renderSettings().spatialRadiusRestirDI = spatialRadiusRestirDI;
+                }
+
+                
+            }
+
+            
+            
             
             return false;
         }

@@ -42,7 +42,7 @@ cbuffer UniformBufferObject
 
     uint isFirstFrame;
     uint illuminationDomain;
-    float accumulationFactor;
+    uint maxAccumulatedFrames;
     uint directSampleCount;
 
     uint indirectSampleCountForward;
@@ -58,6 +58,14 @@ cbuffer UniformBufferObject
     uint candidateSamplesRestirLVC;
     uint spatialSamplesRestirLVC;
     uint spatialRadiusRestirLVC;
+    uint useVisibilityCandidate;
+
+    uint useVisibilityTemporal;
+    uint useUnbiased;
+    uint useVisibilityUnbiased;
+    uint useTemporalReuse;
+
+    uint useSpatialReuse;
 };
 
 [[vk::binding(1, 0)]]
@@ -202,10 +210,11 @@ RayDesc getRayOffset(in IntersectionRecord its, float3 castDirection) {
     // Inputs: intersection and cast direction. Output: ray offset based on side.
     RayDesc ray;
     // ray.Origin = its.position + (its.normal * 0.001);
+    // ray.Origin = offset_ray(its.position, its.trueNormal);
     ray.Origin = offset_ray(its.position, its.trueNormal);
 
     ray.Direction = normalize(castDirection);
-    ray.TMin = 0.0;      // Minimum distance to avoid self-intersection
+    ray.TMin = 0.001;      // Minimum distance to avoid self-intersection
     ray.TMax = INFINITE; // Maximum distance (infinite for primary rays)
 
     return ray;
@@ -244,9 +253,11 @@ bool isLightOccluded(in IntersectionRecord its, EmitterRecord emitterRecord) {
         return true;
     }
 
+    payload.hit = false;
+
     TraceRay(topLevelAS, rayFlags, 0xff, 0, 0, 0, shadowRay, payload);
 
-    if (payload.distance < emitterRecord.distance) {
+    if (payload.hit) {
         return true;
     }
 
@@ -291,8 +302,7 @@ float3 getUnoccludedLightContribution(in IntersectionRecord its, in MaterialReco
     if (any(isnan(radiance)) || any(isinf(radiance))) {
         radiance = float3(0.0);
     }
-
-    // bsdf can return negativ values !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+        
     return max(0.0, radiance);
 }
 

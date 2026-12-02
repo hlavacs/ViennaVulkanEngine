@@ -77,7 +77,7 @@ void rgenMain()
     
     float3 position = inPosition[int2(launchID)].xyz;
 
-    const uint CANDIDATE_COUNT = 32;
+    const uint CANDIDATE_COUNT = candidateSamplesRestirDi;
     const uint MAX_TEMPORAL_INFLUENCE = 20;
 
     if (isSkyPixel(position)) {
@@ -113,23 +113,32 @@ void rgenMain()
             UpdateReservoir(reservoir, lightIndex, samplePosition, w, 1, sampler);
         }
 
-        //ser lightweight of DI reservoir using visibility
+        // ser lightweight of DI reservoir using visibility
         if (IsReservoirValid(reservoir))
         {
-            // Update weight with new radiance with visibility term!
-            float p_hat = length(revaluateOccludedLightRadiance(reservoir, its, material));
-            reservoir.lightWeight = p_hat > 0.0 ? (1.0 / max(p_hat, 0.001)) * reservoir.W_sum / reservoir.M : 0.0;
+            if ((!(bool)useUnbiased && (bool)useVisibilityCandidate) || ((bool)useUnbiased && (bool)useVisibilityUnbiased)) {
+                // Update weight with new radiance with visibility term!
+                float p_hat = length(revaluateOccludedLightRadiance(reservoir, its, material));
+                reservoir.lightWeight = p_hat > 0.0 ? (1.0 / max(p_hat, 0.001)) * reservoir.W_sum / reservoir.M : 0.0;
+            } else {
+                float p_hat = length(revaluateUnoccludedLightRadiance(reservoir, its, material));
+                reservoir.lightWeight = p_hat > 0.0 ? (1.0 / max(p_hat, 0.001)) * reservoir.W_sum / reservoir.M : 0.0;
+            }
         } else {
-            reservoir = createEmptyReservoir();
+            reservoir.lightWeight = 0.0;
         }
 
-        //reject history if reprojection error is too big
-        //better system needed in the future
-        if (inReprojectionError[launchID].x < 0.1) {
+        // reject history if reprojection error is too big
+        // better system needed in the future
+        if (inReprojectionError[launchID].x < 0.5 && (bool)useTemporalReuse) {
             Reservoir temporalReservoir = readReservoir(launchID, launchSize, inReservoir);
 
-            if (IsReservoirValid(temporalReservoir)) {
+            if (temporalReservoir.M > 0) {
                 // for  testing
+
+                if (!IsReservoirValid(temporalReservoir)) {
+                    temporalReservoir.lightWeight = 0;
+                }
 
                 //float p_hat = length(revaluateUnoccludedLightRadiance(temporalReservoir, its, material));
                 //temporalReservoir.lightWeight = p_hat > 0.0 ? (1.0 / max(p_hat, 0.001)) * temporalReservoir.W_sum / temporalReservoir.M : 0.0;
@@ -137,15 +146,19 @@ void rgenMain()
                 temporalReservoir.M = min(MAX_TEMPORAL_INFLUENCE * reservoir.M, temporalReservoir.M);
 
                 reservoir = CombineReservoirs(reservoir, temporalReservoir, its, material, sampler);
+              
+                //likely I need to spatial neighbourr that generated the temporal reservoir for bias correction
 
-                float p_hat = length(revaluateOccludedLightRadiance(reservoir, its, material));
-                reservoir.lightWeight = p_hat > 0.0 ? (1.0 / max(p_hat, 0.001)) * reservoir.W_sum / reservoir.M : 0.0;
-
+                if ((!(bool)useUnbiased &&(bool)useVisibilityTemporal) || ((bool)useUnbiased && (bool)useVisibilityUnbiased)) {
+                    float p_hat = length(revaluateOccludedLightRadiance(reservoir, its, material));
+                    reservoir.lightWeight = p_hat > 0.0 ? (1.0 / max(p_hat, 0.001)) * reservoir.W_sum / reservoir.M : 0.0;
+                }
+                
                 //float p_hat = length(revaluateUnoccludedLightRadiance(reservoir, its, material));
                 //reservoir.lightWeight = (1.0 / max(p_hat, 0.001)) * (reservoir.W_sum / float(reservoir.M));
             }    
         }
-
+ 
         storeReservoir(reservoir, launchID, launchSize, outReservoir);
     }
 }

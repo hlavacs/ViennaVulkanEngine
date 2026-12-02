@@ -80,6 +80,7 @@ void clampReadID(inout int2 readID, in int2 launchSize) {
 }
 
 
+
 // Ray generation shader - entry point for each pixel
 [shader("raygeneration")]
 void rgenMain()
@@ -93,8 +94,8 @@ void rgenMain()
     float3 position = inPosition[int2(launchID)].xyz;
 
     const uint MAX_SPATIAL_INFLUENCE = 10;
-    const uint SPATIAL_SAMPLES = 10;
-    const uint SAMPLE_RADIUS = 8;
+    const uint SPATIAL_SAMPLES = spatialSamplesRestirDI;
+    const uint SAMPLE_RADIUS = spatialRadiusRestirDI;
 
     if (isSkyPixel(position)) {
         Reservoir reservoir = createEmptyReservoir();
@@ -106,9 +107,6 @@ void rgenMain()
 
         Sampler sampler = Sampler(pixelSeed);
 
-        float lightPdf = 1.0 / float(lightCount);
-        float p_hat = 0;
-
         MaterialRecord material;
         IntersectionRecord its;
 
@@ -116,37 +114,98 @@ void rgenMain()
 
         Reservoir reservoir = readReservoir(launchID, launchSize, inReservoir);
 
-        float3 normal = inNormal[launchID].xyz;
-        float3 position = inPosition[launchID].xyz;
+        if ((bool)useSpatialReuse) {
+            float3 normal = inNormal[launchID].xyz;
+            float3 position = inPosition[launchID].xyz;
 
-        for (uint i = 0; i < SPATIAL_SAMPLES; i++) {
-            int x = sampler.UniformUIntFast(0, 2 * SAMPLE_RADIUS) - SAMPLE_RADIUS;
-            int y = sampler.UniformUIntFast(0, 2 * SAMPLE_RADIUS) - SAMPLE_RADIUS;
+            uint initialM = reservoir.M;
 
-            int2 offset = int2(x, y);
+            uint neighbourSeed = sampler.UniformUIntFast(0, 10000000);
+            Sampler samplerNeighbour1 = Sampler(neighbourSeed);
+            Sampler samplerNeighbour2 = Sampler(neighbourSeed);
 
-            int2 readID = launchID + offset;
-            clampReadID(readID, launchSize);
+            for (uint i = 0; i < SPATIAL_SAMPLES; i++) {
+                int radius = int(SAMPLE_RADIUS);
+                int x = int(samplerNeighbour1.UniformUIntFast(0, 2 * SAMPLE_RADIUS)) - radius;
+                int y = int(samplerNeighbour1.UniformUIntFast(0, 2 * SAMPLE_RADIUS)) - radius;
 
-            float3 normalSpatial = inNormal[readID].xyz;
-            float3 positionSpatial = inPosition[readID].xyz;
+                int2 offset = int2(x, y);
 
-            if (dot(normal, normalSpatial) >= 0.9 && length(positionSpatial - position) < 0.25) {
-                Reservoir reservoirSpatial = readReservoir(readID, launchSize, inReservoir);
-                // restrict influence from past samples.
-                // this may not be optimal, the real time raytracing engine handles this diffrently
+                int2 readID = launchID + offset;
+                clampReadID(readID, launchSize);
 
-                //float p_hat = length(revaluateOccludedLightRadiance(reservoirSpatial, its, material));
-                //reservoirSpatial.lightWeight = p_hat > 0.0 ? (1.0 / max(p_hat, 0.001)) * reservoirSpatial.W_sum / reservoirSpatial.M : 0.0;
+                float3 normalSpatial = inTrueNormal[readID].xyz;
+                float3 positionSpatial = inPosition[readID].xyz;
 
-                reservoirSpatial.M = min(MAX_SPATIAL_INFLUENCE * reservoir.M, reservoirSpatial.M);
+                if (dot(normal, normalSpatial) >= 0.9 && length(positionSpatial - position) < 0.5) {
+                    Reservoir reservoirSpatial = readReservoir(readID, launchSize, inReservoir);
+                    // restrict influence from past samples.
+                    // this may not be optimal, the real time raytracing engine handles this diffrently
 
-                if(IsReservoirValid(reservoirSpatial)){
-                    reservoir = CombineReservoirs(reservoir, reservoirSpatial, its, material, sampler);
-                }       
-            }     
+                    // float p_hat = length(revaluateOccludedLightRadiance(reservoirSpatial, its, material));
+                    // reservoirSpatial.lightWeight = p_hat > 0.0 ? (1.0 / max(p_hat, 0.001)) * reservoirSpatial.W_sum / reservoirSpatial.M : 0.0;
+
+                    reservoirSpatial.M = min(MAX_SPATIAL_INFLUENCE * initialM, reservoirSpatial.M);
+
+                    if (reservoirSpatial.M > 0) {
+                        reservoir = CombineReservoirs(reservoir, reservoirSpatial, its, material, sampler);
+                    }
+                }
+            }
+
+            // bias correction
+            if ((bool)useUnbiased) {
+                float Z = 0.0;
+                // sampler.setSeed(seed);
+                for (uint i = 0; i < SPATIAL_SAMPLES; i++) {
+                    int radius = int(SAMPLE_RADIUS);
+                    int x = int(samplerNeighbour2.UniformUIntFast(0, 2 * SAMPLE_RADIUS)) - radius;
+                    int y = int(samplerNeighbour2.UniformUIntFast(0, 2 * SAMPLE_RADIUS)) - radius;
+
+                    int2 offset = int2(x, y);
+
+                    int2 readID = launchID + offset;
+                    clampReadID(readID, launchSize);
+
+                    float3 normalSpatial = inTrueNormal[readID].xyz;
+                    float3 positionSpatial = inPosition[readID].xyz;
+
+                    if (dot(normal, normalSpatial) >= 0.9 && length(positionSpatial - position) < 0.5) {
+                        Reservoir reservoirSpatial = readReservoir(readID, launchSize, inReservoir);
+                        reservoirSpatial.M = min(MAX_SPATIAL_INFLUENCE * initialM, reservoirSpatial.M);
+
+                        MaterialRecord materialSpatial;
+                        IntersectionRecord itsSpatial;
+
+                        getInitialSurfaceData(readID, launchSize, itsSpatial, materialSpatial);
+
+                        if (reservoirSpatial.M > 0) {
+                            if (IsSampleSupportedAt(reservoir, itsSpatial, materialSpatial, (bool)useVisibilityUnbiased)) {
+                                Z += float(reservoirSpatial.M);
+                            }
+                        }
+
+                        // the combine function contains 2 calls to the sampler, the same calls need to be done here to guarantee same order
+                        // sampler.UniformFloat();
+                        // sampler.UniformFloat();
+                    }
+                }
+
+                // test reservoir at the current pixel
+                if (IsSampleSupportedAt(reservoir, its, material, (bool)useVisibilityUnbiased)) {
+                    Z += float(initialM);
+                }
+
+                // Calculate the unbiased reservoir weight.
+                float pHat = revaluateUnoccludedLightRadiance(reservoir, its, material);
+                if (!IsFinitePositive(pHat) || Z <= 0.0) {
+                    reservoir.lightWeight = 0.0;
+                }
+                else {
+                    reservoir.lightWeight = (reservoir.W_sum / Z) / pHat;
+                }
+            }
         }
-
         float3 output = float3(0.0);
 
         if (IsReservoirValid(reservoir))
@@ -161,7 +220,7 @@ void rgenMain()
             output = radiance * reservoirTemp.lightWeight;
             */
         } else {
-            reservoir = createEmptyReservoir();
+            reservoir.lightWeight = 0.0;
         }
 
         storeReservoir(reservoir, launchID, launchSize, outReservoir);

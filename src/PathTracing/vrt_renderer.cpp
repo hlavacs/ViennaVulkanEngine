@@ -1446,6 +1446,14 @@ namespace vve {
         ubo.spatialSamplesRestirGI = m_renderSettings().spatialSamplesRestirGI;
         ubo.spatialSamplesRestirLVC = m_renderSettings().spatialSamplesRestirLVC;
 
+        ubo.useVisibilityCandidate = m_renderSettings().useVisibilityCandidate;
+        ubo.useVisibilityTemporal = m_renderSettings().useVisibilityTemporal;
+        ubo.useUnbiased = m_renderSettings().useUnbiased;
+        ubo.useVisibilityUnbiased = m_renderSettings().useVisibilityUnbiased;
+
+        ubo.useTemporalReuse = m_renderSettings().useTemporalReuse;
+        ubo.useSpatialReuse = m_renderSettings().useSpatialReuse;
+
 
         isFirstFrame = 0;
 

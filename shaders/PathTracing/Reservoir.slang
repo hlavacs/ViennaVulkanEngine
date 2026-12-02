@@ -49,10 +49,13 @@ uint getIndex(in uint2 launchID, in int2 launchSize) {
 
 Reservoir readReservoir(in uint2 launchID, int2 launchSize, in RWStructuredBuffer<Reservoir> reservoirBuffer) {
     Reservoir reservoir = reservoirBuffer[getIndex(launchID, launchSize)];
+    //Reservoir reservoir = reservoirBuffer[launchID.y * launchSize.x + launchID.x];
 
     return reservoir;
 }
 
 void storeReservoir(in Reservoir reservoir, in uint2 launchID, int2 launchSize, in RWStructuredBuffer<Reservoir> reservoirBuffer) {
     reservoirBuffer[getIndex(launchID, launchSize)] = reservoir;
+
+    //reservoirBuffer[launchID.y * launchSize.x + launchID.x] = reservoir;
 }

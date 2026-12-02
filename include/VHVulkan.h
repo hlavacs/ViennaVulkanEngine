@@ -287,7 +287,7 @@ namespace vvh {
 
 		int candidateSamplesRestirDi = 32;
 		int spatialSamplesRestirDI = 6;
-		int spatialRadiusRestirDI = 4;
+		int spatialRadiusRestirDI = 8;
 
 		int candidateSamplesRestirGI = 1;
 		int spatialSamplesRestirGI = 24;
@@ -301,6 +301,14 @@ namespace vvh {
 		bool startRender = false;
 		int accumulatedFramesRender = 100;
 		int preRenderFrames = 50;
+
+		bool useVisibilityCandidate = true;
+		bool useVisibilityTemporal = true;
+		bool useUnbiased = false;
+		bool useVisibilityUnbiased = true;
+
+		bool useTemporalReuse = true;
+		bool useSpatialReuse = true;
 	};
 
 	struct VRTMaterial {

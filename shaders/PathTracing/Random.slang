@@ -45,11 +45,26 @@ public struct Sampler
     [mutating]
     public uint PCG()
     {
-        uint state = m_Seed * 747796405u + 2891336453u;
-        uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
-        m_Seed = (word >> 22u) ^ word;
+        // Save the old internal state.
+        uint state = m_Seed;
 
+        // Advance the internal state using the LCG.
+        m_Seed = m_Seed * 747796405u + 2891336453u;
+
+        // Apply the PCG RXS-M-XS output permutation.
+        uint word = (
+        (state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+
+        return (word >> 22u) ^ word;
+    }
+
+    public uint getSeed() {
         return m_Seed;
+    }
+
+    [mutating]
+    public void setSeed(uint seed) {
+        m_Seed = seed;
     }
 
     [mutating]

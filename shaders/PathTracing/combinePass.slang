@@ -34,6 +34,14 @@ cbuffer UniformBufferObject
     uint candidateSamplesRestirLVC;
     uint spatialSamplesRestirLVC;
     uint spatialRadiusRestirLVC;
+    uint useVisibilityCandidate;
+
+    uint useVisibilityTemporal;
+    uint useUnbiased;
+    uint useVisibilityUnbiased;
+    uint useTemporalReuse;
+
+    uint useSpatialReuse;
 };
 
 [[vk::binding(1, 0)]]

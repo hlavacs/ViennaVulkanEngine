@@ -93,10 +93,17 @@ namespace vve {
         uint32_t candidateSamplesRestirLVC;
         uint32_t spatialSamplesRestirLVC;
         uint32_t spatialRadiusRestirLVC;
-        uint32_t pad0;
+        uint32_t useVisibilityCandidate;
 
-        //uint32_t pad1;
-        //uint32_t pad2;
+        uint32_t useVisibilityTemporal;
+        uint32_t useUnbiased;
+        uint32_t useVisibilityUnbiased;
+        uint32_t useTemporalReuse;
+
+        uint32_t useSpatialReuse;
+        uint32_t pad0;
+        uint32_t pad1;
+        uint32_t pad2;
     };
 
     /** Material slot that can be a texture or constant RGB. */
