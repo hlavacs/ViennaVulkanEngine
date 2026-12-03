@@ -240,6 +240,7 @@ public float3 sampleGlossy(inout BSDFQueryRecord record, in MaterialRecord mater
     //record.measure = ESolidAngle;
     //record.eta = 1.0f;
 
+    //this should be extremly harmfull but it helps for some reasong investigate!!
     float pdfValue = glossyPdf(record, material);
     float min = 0.001;
     float max = 1000.0;

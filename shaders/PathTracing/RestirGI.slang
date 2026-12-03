@@ -7,6 +7,11 @@ import BSDF;
 import ReservoirGI;
 import Defines;
 
+bool IsFinitePositive(float x)
+{
+    return x > 0.0 && !isnan(x) && !isinf(x);
+}
+
 bool IsReservoirValidGI(ReservoirGI reservoir) {
     return reservoir.M > 0 && reservoir.W_sum > 0 && !isinf(reservoir.W_sum) && !isnan(reservoir.W_sum) && !any(isinf(reservoir.radiance)) && !any(isnan(reservoir.radiance));
 }
@@ -18,7 +23,7 @@ EmitterRecord getEmmitterRecordFromReservoir(ReservoirGI reservoir, Intersection
 
     // not needed
     record.intersection = reservoir.position.xyz;
-    //needed for efficient visibility check!
+    // needed for efficient visibility check!
     record.distance = length(toLight);
 
     record.direction = normalize(toLight);
@@ -28,14 +33,70 @@ EmitterRecord getEmmitterRecordFromReservoir(ReservoirGI reservoir, Intersection
     return record;
 }
 
-float getApproximateRadianceFromReservoir(in ReservoirGI reservoir, in IntersectionRecord its, in MaterialRecord material) {
-    EmitterRecord record = getEmmitterRecordFromReservoir(reservoir, its);
+// Checks whether the selected sample has a non-zero target
+// contribution AND is visible at the source pixel.
+bool IsSampleSupportedAtGI(in ReservoirGI selected, in IntersectionRecord sourceIts, in MaterialRecord sourceMaterial, bool useVisibility)
+{
+    float3 contribution = 0.0;
+
+    if (useVisibility) {
+        contribution = getOccludedRadianceFromReservoir(selected, sourceIts, sourceMaterial);
+    } else {
+        contribution = getUnoccludedRadianceFromReservoir(selected, sourceIts, sourceMaterial);
+    }
+
+    float pHat = length(contribution);
+    return IsFinitePositive(pHat);
+}
+
+void getPartialJacobian(const float3 RecieverPos, const float3 SamplePos, const float3 SampleNormal, out float DistanceToSurfaceSqr, out float CosineEmissionAngle)
+{
+    const float3 Vec = RecieverPos - SamplePos;
+
+    DistanceToSurfaceSqr = dot(Vec, Vec);
+    CosineEmissionAngle = saturate(dot(SampleNormal, Vec * rsqrt(DistanceToSurfaceSqr)));
+}
+
+float getJacobian(float3 recieverPos, float3 neighborReceiverPos, float3 neighborPosition, float3 neighborNormal)
+{
+    float OriginalDistanceSqr = 0.0;
+    float OriginalCosine = 0.0;
+    float NewDistanceSqr = 0.0;
+    float NewCosine = 0.0;
+    getPartialJacobian(recieverPos, neighborPosition, neighborNormal, NewDistanceSqr, NewCosine);
+    getPartialJacobian(neighborReceiverPos, neighborPosition, neighborNormal, OriginalDistanceSqr, OriginalCosine);
+
+    float jacobian = (NewCosine * OriginalDistanceSqr) / (OriginalCosine * NewDistanceSqr);
+
+    if (isinf(jacobian) || isnan(jacobian))
+        jacobian = 0.0;
+
+    return jacobian;
+}
+
+bool validateJacobian(inout float jacobian)
+{
+    if (!IsFinitePositive(jacobian)) {
+        return false;
+    }
     
+    if (jacobian > 10.0 || jacobian < 1.0 / 10.0) {
+        return false;
+    } 
+
+    jacobian = clamp(jacobian, 1.0 / 3.0, 3.0);
+
+    return true;
+}
+
+float getUnoccludedRadianceFromReservoir(in ReservoirGI reservoir, in IntersectionRecord its, in MaterialRecord material) {
+    EmitterRecord record = getEmmitterRecordFromReservoir(reservoir, its);
+
     // maybe I need to devide by reservoir.M here
     return length(getUnoccludedLightContribution(its, material, record));
 }
 
-float3 getGroundTruthRadianceFromReservoir(in ReservoirGI reservoir, in IntersectionRecord its, in MaterialRecord material) {
+float3 getOccludedRadianceFromReservoir(in ReservoirGI reservoir, in IntersectionRecord its, in MaterialRecord material) {
     EmitterRecord record = getEmmitterRecordFromReservoir(reservoir, its);
 
     bool occluded = isSurfacePointOccluded(its, record);
@@ -47,47 +108,20 @@ float3 getGroundTruthRadianceFromReservoir(in ReservoirGI reservoir, in Intersec
     return getUnoccludedLightContribution(its, material, record);
 }
 
-float getApproximateRadianceFromReservoirCheck(in ReservoirGI reservoir, in IntersectionRecord its, in MaterialRecord material) {
-    EmitterRecord record = getEmmitterRecordFromReservoir(reservoir, its);
-
-    if (dot(record.direction, its.normal) < 0.0) {
-        return 0.0;
+void updateLightWeight(inout ReservoirGI reservoir, in IntersectionRecord its, in MaterialRecord material, bool useVisibility) {
+    float p_hat = 0.0;
+    if (useVisibility) {
+        p_hat = length(getOccludedRadianceFromReservoir(reservoir, its, material));
+    } else {
+        p_hat = getUnoccludedRadianceFromReservoir(reservoir, its, material);
     }
 
-    // maybe I need to devide by reservoir.M here
-    return length(getUnoccludedLightContribution(its, material, record));
-}
-
-void updateLightWeight(inout ReservoirGI reservoir, in IntersectionRecord its, in MaterialRecord material) {
-    float p_hat = getApproximateRadianceFromReservoir(reservoir, its, material);
-    reservoir.lightWeight = p_hat > 0.0 ? (1.0 / max(p_hat, 0.001)) * reservoir.W_sum / reservoir.M : 0.0;
-}
-
-bool CombineReservoirsGI(inout ReservoirGI reservoir, in ReservoirGI reservoirNew, in float targetPdf, inout Sampler sampler)
-{
-    float w = targetPdf * reservoirNew.W_sum * float(reservoirNew.M);
-
-    // 1. Sanity check for NaN/Inf
-    if (isnan(w) || isinf(w)) w = 0.0;
-
-    reservoir.W_sum += w;
-    reservoir.M += reservoirNew.M;
-
-    bool selected = sampler.UniformFloat() < (w / reservoir.W_sum);
-
-    if (selected)
-    {
-        reservoir.position = reservoirNew.position;
-        reservoir.normal = reservoirNew.normal;
-        reservoir.radiance = reservoirNew.radiance;
-        reservoir.age = reservoirNew.age;
-        return true;
+    if (IsFinitePositive(p_hat)) {
+        reservoir.lightWeight = reservoir.W_sum / (float(reservoir.M) * p_hat);
+    } else {
+        reservoir.lightWeight = 0.0;
     }
-
-    return selected;
 }
-
-
 
 ReservoirGI createInitialReservoirGI(in IntersectionRecord its, in MaterialRecord materialRecord, inout Sampler sampler) {
 
@@ -126,72 +160,49 @@ ReservoirGI createInitialReservoirGI(in IntersectionRecord its, in MaterialRecor
     // later we combine this reservoir with a empty main reservoir.
     // during combination we do bsdfEval(lacking pdf) * radiance * wsum (including pdf) * M
     // this is identical to doing bsdf * directLight_secondary
-    reservoir.W_sum = 1.0 / max(shaderRecord.pdf, 0.001);
 
-    if (any(isnan(reservoir.W_sum)) || any(isinf(reservoir.W_sum))) {
+    float pHat = getUnoccludedRadianceFromReservoir(reservoir, its, materialRecord);
+
+    if (IsFinitePositive(pHat) && IsFinitePositive(shaderRecord.pdf)) {
+        reservoir.W_sum = pHat / shaderRecord.pdf;
+        reservoir.lightWeight = (1.0 / pHat) * reservoir.W_sum / reservoir.M;
+    } else {
         reservoir.W_sum = 0.0;
+        reservoir.lightWeight = 0.0; 
     }
+
 
     return reservoir;
 }
 
-void finalizeGIResampling(
-    inout ReservoirGI reservoir,
-    float normalizationNumerator,
-    float normalizationDenominator)
+bool CombineReservoirsGI(inout ReservoirGI reservoir, in ReservoirGI reservoirNew, in IntersectionRecord its, in MaterialRecord material, inout Sampler sampler)
 {
-    reservoir.W_sum = (normalizationDenominator == 0.0) ? 0.0 : (reservoir.W_sum * normalizationNumerator) / normalizationDenominator;
-}
 
-float3 evaluateReservoirGI(inout ReservoirGI reservoir, in IntersectionRecord its, in MaterialRecord materialRecord) {
-    if (!IsReservoirValidGI(reservoir)) return float3(0.0);
+    float pHatNew = getUnoccludedRadianceFromReservoir(reservoirNew, its, material);
+    float w = pHatNew * reservoirNew.lightWeight * float(reservoirNew.M);
 
-    // Get the actual unshadowed contribution (BSDF * Radiance)
-    float3 f_times_L = getGroundTruthRadianceFromReservoir(reservoir, its, materialRecord);
-    return f_times_L * reservoir.W_sum;
-}
+    if (!IsFinitePositive(w)) w = 0.0;
 
-void normalizeReservoir(inout ReservoirGI reservoirGI, float finalPHat) {
-    if (finalPHat > 0 && reservoirGI.M > 0) {
-        reservoirGI.W_sum = reservoirGI.W_sum / (float(reservoirGI.M) * finalPHat);
+    reservoir.W_sum += w;
+    reservoir.M += reservoirNew.M;
+
+    bool selected = sampler.UniformFloat() < (w / reservoir.W_sum);
+
+    if (selected)
+    {
+        reservoir.position = reservoirNew.position;
+        reservoir.normal = reservoirNew.normal;
+        reservoir.radiance = reservoirNew.radiance;
+        reservoir.age = reservoirNew.age;
+    }
+
+    float pHat = getUnoccludedRadianceFromReservoir(reservoir, its, material);
+
+    if(IsFinitePositive(pHat)) {
+        reservoir.lightWeight = reservoir.W_sum / (float(reservoir.M) * pHat);
     } else {
-        reservoirGI.W_sum = 0;
-    }
-}
-
-
-void getPartialJacobian(const float3 RecieverPos, const float3 SamplePos, const float3 SampleNormal, out float DistanceToSurfaceSqr, out float CosineEmissionAngle)
-{
-    const float3 Vec = RecieverPos - SamplePos;
-
-    DistanceToSurfaceSqr = dot(Vec, Vec);
-    CosineEmissionAngle = saturate(dot(SampleNormal, Vec * rsqrt(DistanceToSurfaceSqr)));
-}
-
-float getJacobian(float3 recieverPos, float3 neighborReceiverPos, float3 neighborPosition, float3 neighborNormal)
-{
-    float OriginalDistanceSqr = 0.0;
-    float OriginalCosine = 0.0;
-    float NewDistanceSqr = 0.0;
-    float NewCosine = 0.0;
-    getPartialJacobian(recieverPos, neighborPosition, neighborNormal, NewDistanceSqr, NewCosine);
-    getPartialJacobian(neighborReceiverPos, neighborPosition, neighborNormal, OriginalDistanceSqr, OriginalCosine);
-
-    float jacobian = (NewCosine * OriginalDistanceSqr) / (OriginalCosine * NewDistanceSqr);
-
-    if (isinf(jacobian) || isnan(jacobian))
-        jacobian = 0.0;
-
-    return jacobian;
-}
-
-bool validateJacobian(inout float jacobian)
-{
-    if (jacobian > 10.0 || jacobian < 1 / 10.0) {
-        return false;
+        reservoir.lightWeight = 0.0;
     }
 
-    jacobian = clamp(jacobian, 1 / 3.0, 3.0);
-
-    return true;
+    return selected;
 }

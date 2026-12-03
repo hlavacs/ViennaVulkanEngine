@@ -35,10 +35,10 @@ RWTexture2D<float4> inReprojectionError;
 RWTexture2D<float4> inPositionPrevious;
 
 [[vk::binding(8, 2)]]
-RWStructuredBuffer<ReservoirGI> inReservoirGI;
+RWStructuredBuffer<ReservoirGI> inReservoir;
 
 [[vk::binding(9, 2)]]
-RWStructuredBuffer<ReservoirGI> outReservoirGI;
+RWStructuredBuffer<ReservoirGI> outReservoir;
 
 void getInitialSurfaceData(in int2 launchID, in int2 launchSize, inout IntersectionRecord its, inout MaterialRecord material) {
     RayDesc cameraRay = getInitialRay(launchID, launchSize);
@@ -49,6 +49,7 @@ void getInitialSurfaceData(in int2 launchID, in int2 launchSize, inout Intersect
     its.direction = cameraRay.Direction;
     its.trueNormal = inTrueNormal[int2(launchID)].xyz;
 
+    
     material.albedo = inAlbedoAlpha[launchID].xyz;
     material.alpha = inAlbedoAlpha[launchID].w;
     // Incorrect but not needed
@@ -78,15 +79,11 @@ void rgenMain()
     
     float3 position = inPosition[int2(launchID)].xyz;
 
-    const uint MAX_TEMPORAL_INFLUENCE_GI = 20;
-    const uint MAX_AGE = 25;
-
-    float selectedTargetPdf = 0.0;
-    float piSum = 0.0;
+    const uint MAX_TEMPORAL_INFLUENCE = 20;
 
     if (isSkyPixel(position)) {
-        ReservoirGI reservoirGI = createEmptyReservoirGI();
-        storeReservoirGI(reservoirGI, launchID, launchSize, outReservoirGI);
+        ReservoirGI reservoir = createEmptyReservoirGI();
+        storeReservoirGI(reservoir, launchID, launchSize, outReservoir);
     } else {
         uint linear = (uint)launchID.x + (uint)launchID.y * (uint)launchSize.x;
         uint pixelSeed = Hash(linear ^ (seed * 0x9E3779B9u));
@@ -101,64 +98,38 @@ void rgenMain()
 
         getInitialSurfaceData(launchID, launchSize, its, material);
 
-        ReservoirGI reservoirGI = createEmptyReservoirGI();
+        ReservoirGI reservoir = createInitialReservoirGI(its, material, sampler);
 
-        // initial generation of GI sample
-        // ReservoirGI initialGISample = createInitialReservoirGI(its, material, sampler);
-        ReservoirGI initialGISample = createInitialReservoirGI(its, material, sampler);
+        // reject history if reprojection error is too big
+        // better system needed in the future
+        if (inReprojectionError[launchID].x < 0.5 && (bool)useTemporalReuse) {
+            ReservoirGI temporalReservoir = readReservoirGI(launchID, launchSize, inReservoir);
 
-        if (IsReservoirValidGI(initialGISample)) {
-            float targetPDF = getApproximateRadianceFromReservoir(initialGISample, its, material);
-            //float targetPDF = length(getGroundTruthRadianceFromReservoir(initialGISample, its, material));
-            selectedTargetPdf = targetPDF;
-            piSum += targetPDF * initialGISample.M;
-            CombineReservoirsGI(reservoirGI, initialGISample, targetPDF, sampler);
-        }
+            if (temporalReservoir.M > 0) {
+                // for  testing
 
-        //reject history if reprojection error is too big
-        //better system needed in the future
-        if (inReprojectionError[launchID].x < 0.1) {
-            // restrict influence from past samples.
-            // GI
-            ReservoirGI temporalReservoirGI = readReservoirGI(launchID, launchSize, inReservoirGI);
-
-            
-            if (IsReservoirValidGI(temporalReservoirGI) && temporalReservoirGI.age < MAX_AGE) {
-                float jacobian = getJacobian(inPosition[launchID].xyz, inPositionPrevious[launchID].xyz, temporalReservoirGI.position, temporalReservoirGI.normal);
-
+                if (!IsReservoirValidGI(temporalReservoir)) {
+                    temporalReservoir.lightWeight = 0;
+                }
+                float jacobian = getJacobian(inPosition[launchID].xyz, inPositionPrevious[launchID].xyz, temporalReservoir.position, temporalReservoir.normal);
                 if (validateJacobian(jacobian)) {
 
-                    temporalReservoirGI.W_sum *= jacobian;
-                    temporalReservoirGI.M = min(MAX_TEMPORAL_INFLUENCE_GI, temporalReservoirGI.M);
-                    temporalReservoirGI.age++;
-                    
-                    float targetPDF = getApproximateRadianceFromReservoir(temporalReservoirGI, its, material);
+                    temporalReservoir.W_sum *= jacobian;
+                    temporalReservoir.lightWeight *= jacobian;
 
-                    //float targetPDF = length(getGroundTruthRadianceFromReservoir(temporalReservoirGI, its, material));
+                    temporalReservoir.M = min(MAX_TEMPORAL_INFLUENCE, temporalReservoir.M);
+                    temporalReservoir.age++;
 
-                    if (CombineReservoirsGI(reservoirGI, temporalReservoirGI, targetPDF, sampler)) {
-                        selectedTargetPdf = targetPDF;
+                    // float targetPDF = length(getGroundTruthRadianceFromReservoir(temporalReservoirGI, its, material));
+                    CombineReservoirsGI(reservoir, temporalReservoir, its, material, sampler);
+
+                    if ((!(bool)useUnbiased && (bool)useVisibilityTemporal) || ((bool)useUnbiased && (bool)useVisibilityUnbiased)) {
+                        updateLightWeight(reservoir, its, material, true);
                     }
-                    piSum += targetPDF * temporalReservoirGI.M;
                 }
-            }
+            }    
         }
 
-        //float normalizationNumerator = selectedTargetPdf;
-        //float normalizationDenominator = piSum * selectedTargetPdf;
-
-        float normalizationNumerator = 1.0;
-        float normalizationDenominator = selectedTargetPdf * float(reservoirGI.M);
-
-        finalizeGIResampling(reservoirGI, normalizationNumerator, normalizationDenominator);
-
-        //include visibility
-        /*
-        float pHat = length(getGroundTruthRadianceFromReservoir(reservoirGI, its, material));
-        if (pHat == 0.0) {
-            reservoirGI.W_sum = 0.0;
-        }
-            */
-        storeReservoirGI(reservoirGI, launchID, launchSize, outReservoirGI);
+        storeReservoirGI(reservoir, launchID, launchSize, outReservoir);
     }
 }

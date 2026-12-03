@@ -130,7 +130,7 @@ void rgenMain()
 
         // reject history if reprojection error is too big
         // better system needed in the future
-        if (inReprojectionError[launchID].x < 0.5 && (bool)useTemporalReuse) {
+        if (inReprojectionError[launchID].x < 0.1 && (bool)useTemporalReuse) {
             Reservoir temporalReservoir = readReservoir(launchID, launchSize, inReservoir);
 
             if (temporalReservoir.M > 0) {

@@ -115,7 +115,7 @@ void rgenMain()
         Reservoir reservoir = readReservoir(launchID, launchSize, inReservoir);
 
         if ((bool)useSpatialReuse) {
-            float3 normal = inNormal[launchID].xyz;
+            float3 normal = inTrueNormal[launchID].xyz;
             float3 position = inPosition[launchID].xyz;
 
             uint initialM = reservoir.M;
