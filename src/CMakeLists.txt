@@ -1,6 +1,6 @@
-# Windows: STATIC avoids C++20-module symbol export issues with the MSVC toolchain.
+# Windows: STATIC avoids C++20-module symbol export issues with the MSVC toolchain. Emscripten links statically.
 # Linux/macOS: SHARED, whose default-visibility exports need no dllexport annotations.
-if(WIN32)
+if(WIN32 OR EMSCRIPTEN)
     add_library(ViennaVulkanEngine STATIC)
 else()
     add_library(ViennaVulkanEngine SHARED)
@@ -45,7 +45,11 @@ find_package(glm CONFIG REQUIRED)
 find_package(imgui CONFIG REQUIRED)
 find_package(SDL3 CONFIG REQUIRED)
 find_package(SDL3_mixer CONFIG REQUIRED)
-find_package(VulkanMemoryAllocator CONFIG REQUIRED)
+set(VVE_VULKAN_LIBRARIES)
+if(NOT VVE_ENGINE_IMPLEMENTATION_NAMESPACE STREQUAL "webgpu")
+    find_package(VulkanMemoryAllocator CONFIG REQUIRED)
+    set(VVE_VULKAN_LIBRARIES Vulkan::Vulkan GPUOpen::VulkanMemoryAllocator)
+endif()
 if(NOT VVE_VULKAN_SDK_ROOT STREQUAL "" AND EXISTS "${VVE_VULKAN_SDK_ROOT}/include/glm/glm.hpp")
    target_include_directories(ViennaVulkanEngine BEFORE PUBLIC "${VVE_VULKAN_SDK_ROOT}/include")
 endif()
@@ -99,7 +103,7 @@ target_link_libraries(ViennaVulkanEngine
     PUBLIC
         assimp::assimp
         glm::glm
-        vvppl
+        $<$<TARGET_EXISTS:vvppl>:vvppl>
         # Consumers use these headers but must share the engine's SDL and ImGui state.
         # Static engine builds propagate the PRIVATE archives through CMake's link interface.
         "$<COMPILE_ONLY:imgui::imgui>"
@@ -108,8 +112,7 @@ target_link_libraries(ViennaVulkanEngine
         imgui::imgui
         SDL3::SDL3
         SDL3_mixer::SDL3_mixer
-        Vulkan::Vulkan
-        GPUOpen::VulkanMemoryAllocator
+        ${VVE_VULKAN_LIBRARIES}
 )
 
 vve_set_output_dirs(ViennaVulkanEngine)

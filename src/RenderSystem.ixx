@@ -1,5 +1,9 @@
 module;
+#if __has_include(<VVPPL.h>)
 #include <VVPPL.h>
+#else
+namespace vvppl { class PostProcessing; } // Vulkan post-processing; implementations without vvppl ignore its setup.
+#endif
 
 export module VVEngine:RenderSystem;
 import std;

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Vienna Vulkan Engine &ndash; browser demos</title>
+	<link rel="icon" href="data:,">
+	<style>
+		:root { --bg: #101418; --panel: #1b2128; --text: #d8dee6; --muted: #8b96a3; --accent: #5aa9e6; }
+		html, body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 system-ui, sans-serif; }
+		main { max-width: 860px; margin: 0 auto; padding: 32px 16px; }
+		h1 { font-size: 1.5em; letter-spacing: 0.05em; margin-bottom: 0; }
+		p { color: var(--muted); }
+		a { color: var(--accent); }
+		ul { list-style: none; padding: 0; display: grid; gap: 12px; }
+		li { background: var(--panel); padding: 12px 16px; border-radius: 6px; }
+		li a { font-weight: 600; }
+		#warning { display: none; color: #e6a35a; }
+	</style>
+</head>
+<body>
+	<main>
+		<h1>VIENNA VULKAN ENGINE &mdash; BROWSER DEMOS</h1>
+		<p>The engine's examples, unchanged, running on its <b>webgpu</b> implementation of the Vienna Vulkan Engine API,
+			compiled to WebAssembly. Add <code>?renderer=deferred</code> to a demo's address to use the deferred renderer.
+			<a href="https://github.com/hlavacs/ViennaVulkanEngine">Source on GitHub</a>.</p>
+		<p id="warning">This browser does not offer WebGPU. Use current Chrome or Edge, Firefox 141+ on Windows, or Safari 26.</p>
+		<ul>
+			<li><a href="simple_forward_demo.html">Simple forward demo</a> &mdash; three cubes under point, spot and directional lights.</li>
+			<li><a href="testscene.html">Test scene</a> &mdash; many shadowed lights and a GUI to switch them.</li>
+			<li><a href="game.html">Game</a> &mdash; drive into falling crates with WASD and the arrow keys; music (browsers start sound after the first click) and GUI.</li>
+			<li><a href="hierarchy_car.html">Hierarchy car</a> &mdash; a glTF node tree animated through the scene graph.</li>
+			<li><a href="light_shadow_debug.html">Light and shadow debug</a> &mdash; spot, point and directional shadow maps.</li>
+			<li><a href="sponza.html">Sea Keep</a> &mdash; a large glTF scene under a sky panorama; fly with the mouse and WASD.</li>
+			<li><a href="racer.html">Ring Racer</a> &mdash; a lap race with sprites, sky and HUD images.</li>
+		</ul>
+	</main>
+	<script>if (!navigator.gpu) { document.getElementById('warning').style.display = 'block'; }</script>
+</body>
+</html>

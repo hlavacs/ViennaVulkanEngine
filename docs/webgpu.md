@@ -1,0 +1,68 @@
+# The webgpu engine
+
+`webgpu` is a third implementation of the Vienna Vulkan Engine API, next to `complex` and `simple`. It renders with
+WebGPU instead of Vulkan, so the same example sources also run in a web browser. Select it with
+`-DVVE_ENGINE_IMPLEMENTATION_NAMESPACE=webgpu` in a separate build directory; user code still imports `VVEngine` and
+uses namespace `vve`, while the implementation lives in `src/versions/webgpu` (namespace `vve::webgpu`).
+
+The WebGPU setup follows the [Vienna WebGPU Engine](https://github.com/hlavacs/Vienna-WebGPU-Engine): its
+WebGPU-distribution provides wgpu-native by default (precompiled), Dawn with `-DWEBGPU_BACKEND=DAWN`, and emdawnwebgpu in
+the browser. The engine uses only the standard C API (`webgpu/webgpu.h`), so all three compile the same code. Its WGSL
+shaders in `src/versions/webgpu/shaders` are built on that engine's shader library (GGX, PCF shadows, equirectangular
+sky, G-buffer composition) and evaluate VVE's light, material and sky data, so the examples look as they do on the
+Vulkan engines.
+
+## What it renders
+
+Windows, input, assets, audio, the scene graph and the GUI are shared with the other engines. The renderer provides the
+forward and the deferred backend, classic and physically based materials with all glTF maps, shadow maps for up to ten
+spot, point and directional lights (four cascades each), the sky panorama, the physical sky with clouds and haze,
+water waves, sprites, transparency, 4x MSAA (forward), Khronos PBR Neutral tone mapping, Dear ImGui with HUD images,
+PNG and linear captures, and the shadow-depth diagnostics.
+
+Requests that need features the webgpu engine does not have yet return `Error::unsupported_feature`: the `hybrid_gi`
+backend, SMAA, tessellated terrain (`addTerrain`) and Vulkan native draws (`setNativeDraw`). A vvppl post-processing
+setup is accepted and ignored, because vvppl records Vulkan commands; the Island Air and post-processing examples are
+therefore not built for this engine. The white-box tests in `tests/` inspect the Vulkan engines and are skipped; the
+example runs registered in `examples/CMakeLists.txt` (forward and deferred) test this engine.
+
+## Native build
+
+vcpkg provides the same packages as for the other engines; CMake downloads the WebGPU distribution and the wgpu-native
+binary while configuring. The Vulkan SDK and Slang are not needed.
+
+```powershell
+cmake --preset release-windows -B build/webgpu-release-windows -DVVE_ENGINE_IMPLEMENTATION_NAMESPACE=webgpu
+cmake --build build/webgpu-release-windows
+```
+
+On Linux and macOS use the matching preset. Executables are written to `bin/webgpu/<variant>/exe`; the wgpu-native
+library is copied next to them (Windows) or to the `lib` directory beside them.
+
+## Browser build
+
+The browser build needs CMake 4, Ninja, git and [emsdk](https://emscripten.org/docs/getting_started/downloads.html)
+5.0.6. It builds assimp, glm, Dear ImGui, SDL3, SDL3_mixer and stb from source (`VVE_WEBGPU_FETCH_DEPENDENCIES`, on for
+Emscripten), at the versions vcpkg uses natively.
+
+```bash
+source <emsdk>/emsdk_env.sh
+./build_web.sh                                   # stages the demos in build/webgpu-web/site
+python3 -m http.server -d build/webgpu-web/site  # open http://localhost:8000
+```
+
+Each example becomes a page (`examples/web/shell.html`) with its assets preloaded into the virtual file system, and
+`examples/web/index.html` lists them. URL parameters become program options: `game.html?renderer=deferred` runs
+`game --renderer deferred`. The examples keep their blocking frame loops; with ASYNCIFY, `Engine::step()` returns
+control to the browser until its next animation frame, which presents the canvas and delivers input.
+
+Emscripten ships libc++ without the sources of its `import std` module. When CMake is configured with the Emscripten
+toolchain, `cmake/EmscriptenImportStd.cmake` fetches `libcxx/modules` from the LLVM release that matches Emscripten's
+libc++ and points CMake at them.
+
+## Publishing the demos
+
+`.github/workflows/web-demo.yml` runs `build_web.sh` and deploys the site to GitHub Pages when a tag is pushed, or when
+the workflow is started by hand. In the repository settings, set **Pages > Source** to **GitHub Actions** once. The demos
+then run at `https://<owner>.github.io/<repository>/`; visitors need a browser with WebGPU (current Chrome and Edge,
+Firefox 141+ on Windows, Safari 26).

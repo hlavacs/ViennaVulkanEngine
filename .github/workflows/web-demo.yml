@@ -1,0 +1,63 @@
+name: Web Demos
+
+# Builds the examples with the webgpu engine for the browser (Emscripten, emdawnwebgpu) and publishes them on
+# GitHub Pages. Runs on tags or on demand; the visitor's browser provides WebGPU. See docs/webgpu.md.
+on:
+  push:
+    tags: ['*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+env:
+  EMSDK_VERSION: '5.0.6' # Matches the emdawnwebgpu package pinned by the WebGPU distribution.
+  CMAKE_BUILD_PARALLEL_LEVEL: '4'
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Check out engine
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Install CMake and Ninja
+        run: |
+          python3 -m venv "$RUNNER_TEMP/cmake-tools"
+          "$RUNNER_TEMP/cmake-tools/bin/python" -m pip install --only-binary=:all: cmake==4.3.1 ninja==1.13.2
+          echo "$RUNNER_TEMP/cmake-tools/bin" >> "$GITHUB_PATH"
+
+      - name: Install Emscripten
+        run: |
+          git clone --depth 1 --branch "$EMSDK_VERSION" https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install "$EMSDK_VERSION"
+          "$RUNNER_TEMP/emsdk/emsdk" activate "$EMSDK_VERSION"
+
+      - name: Build browser demos
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          bash build_web.sh "$PWD/site"
+
+      - name: Upload site
+        uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

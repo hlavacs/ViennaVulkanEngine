@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Vienna Vulkan Engine on WebGPU</title>
+	<link rel="icon" href="data:,">
+	<style>
+		:root { --bg: #101418; --panel: #1b2128; --text: #d8dee6; --muted: #8b96a3; --accent: #5aa9e6; }
+		html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, sans-serif; }
+		header { display: flex; gap: 16px; align-items: baseline; padding: 10px 16px; background: var(--panel); }
+		header b { letter-spacing: 0.08em; }
+		a { color: var(--accent); }
+		main { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px; }
+		canvas { display: block; max-width: 100%; background: #000; outline: none; }
+		#status, #error { color: var(--muted); }
+		#error { display: none; max-width: 40em; text-align: center; }
+		details { width: min(100%, 960px); }
+		textarea { width: 100%; height: 12em; background: var(--panel); color: var(--text); border: 0; font: 12px monospace; }
+	</style>
+</head>
+<body>
+	<header>
+		<b>VIENNA VULKAN ENGINE</b><span id="title">webgpu engine</span>
+		<a href="index.html">all demos</a>
+		<a href="https://github.com/hlavacs/ViennaVulkanEngine">source</a>
+	</header>
+	<main>
+		<canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
+		<div id="status">loading&hellip;</div>
+		<div id="error">This demo needs a browser with WebGPU: current Chrome and Edge, Firefox 141+ on Windows, or Safari 26
+			(<a href="https://caniuse.com/webgpu">caniuse.com/webgpu</a>).</div>
+		<details><summary>engine log</summary><textarea id="output" readonly></textarea></details>
+	</main>
+	<script>
+		const statusElement = document.getElementById('status');
+		const outputElement = document.getElementById('output');
+		const log = (text) => { outputElement.value += text + '\n'; console.log(text); };
+		if (!navigator.gpu) { document.getElementById('error').style.display = 'block'; }
+		// URL parameters become program options: ?renderer=deferred runs "--renderer deferred".
+		const programArguments = [];
+		new URLSearchParams(location.search).forEach((value, key) => { programArguments.push('--' + key); if (value) programArguments.push(value); });
+		var Module = {
+			arguments: programArguments,
+			canvas: document.getElementById('canvas'),
+			print: log,
+			printErr: log,
+			setStatus: (text) => { statusElement.textContent = text || 'running — click the canvas for keyboard input'; },
+			onAbort: (reason) => { statusElement.textContent = 'stopped: ' + reason; },
+		};
+		document.getElementById('title').textContent = location.pathname.split('/').pop().replace('.html', '');
+		window.onerror = (message) => { statusElement.textContent = 'error: ' + message; };
+	</script>
+	{{{ SCRIPT }}}
+</body>
+</html>

@@ -27,6 +27,20 @@ function(vve_add_renderer_example_test name target)
     set_tests_properties(${name} PROPERTIES ENVIRONMENT "SDL_AUDIO_DRIVER=dummy")
 endfunction()
 
+# Browser builds: each example becomes a page; asset folders are preloaded into Emscripten's virtual file system at the
+# paths the native runs use (relative to the executable or the repository root). Arguments are "source@destination".
+function(vve_web_example target)
+    if(NOT EMSCRIPTEN OR NOT TARGET ${target})
+        return()
+    endif()
+    set_target_properties(${target} PROPERTIES SUFFIX ".html")
+    target_link_options(${target} PRIVATE "SHELL:--shell-file \"${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html\"")
+    set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html")
+    foreach(entry IN LISTS ARGN)
+        target_link_options(${target} PRIVATE "SHELL:--preload-file \"${PROJECT_SOURCE_DIR}/${entry}\"")
+    endforeach()
+endfunction()
+
 add_subdirectory(audio)
 
 # Register short facade-example runs with the same asset root as an interactive launch.
@@ -54,20 +68,26 @@ endfunction()
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/game/CMakeLists.txt")
     add_subdirectory(game)
     vve_add_example_test(game)
+    vve_web_example(game "assets/game/plane@/assets/game/plane" "assets/game/crate0@/assets/game/crate0"
+        "assets/game/crate1@/assets/game/crate1" "assets/sounds/dance.mp3@/audio/v2/dance.mp3"
+        "assets/sounds/ophelia.mp3@/audio/v2/ophelia.mp3" "assets/sounds/getout.ogg@/audio/v2/getout.ogg")
 endif()
 
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/testscene/CMakeLists.txt")
     add_subdirectory(testscene)
     vve_add_example_test(testscene)
+    vve_web_example(testscene "assets/game/crate0@/assets/game/crate0")
 endif()
 
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/sponza/CMakeLists.txt")
     add_subdirectory(sponza)
     vve_add_example_test(sponza)
+    vve_web_example(sponza "assets/sea_keep_lonely_watcher@/assets/sea_keep_lonely_watcher")
 endif()
 
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/light_shadow_debug/CMakeLists.txt")
     add_subdirectory(light_shadow_debug)
+    vve_web_example(light_shadow_debug)
     if(BUILD_TESTING)
         add_test(NAME LightShadowDebugDeferred COMMAND light_shadow_debug --renderer deferred --frames 3
             --output "${CMAKE_CURRENT_BINARY_DIR}/light_shadow_debug/verify/deferred.txt")
@@ -78,11 +98,13 @@ endif()
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/simple_forward_demo/CMakeLists.txt")
     add_subdirectory(simple_forward_demo)
     vve_add_example_test(simple_forward_demo)
+    vve_web_example(simple_forward_demo)
 endif()
 
 # The car example checks every frame that its parts follow their parent nodes and fails on a mismatch.
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/hierarchy_car/CMakeLists.txt")
     add_subdirectory(hierarchy_car)
+    vve_web_example(hierarchy_car "assets/hierarchy_car@/assets/hierarchy_car")
     if(BUILD_TESTING)
         vve_add_renderer_example_test(HierarchyCarExample hierarchy_car --frames 120
             --output "${CMAKE_CURRENT_BINARY_DIR}/hierarchy_car/verify/hierarchy_car.png"
@@ -96,6 +118,12 @@ endif()
 
 # Ring Racer: a lap-racing game; its logic has a CPU test and the game a bounded autopilot run.
 add_subdirectory(racer)
+vve_web_example(racer "assets/racer@/assets/racer")
+
+# The remaining examples configure vvppl post-processing, which needs a Vulkan engine.
+if(VVE_ENGINE_IMPLEMENTATION_NAMESPACE STREQUAL "webgpu")
+    return()
+endif()
 
 # Island Air: ECS flight, conventional island airstrips and landing-only cargo deliveries.
 add_subdirectory(island_delivery)

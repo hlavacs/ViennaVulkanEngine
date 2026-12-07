@@ -15,6 +15,10 @@ endif()
 set(CMAKE_EXPERIMENTAL_CXX_IMPORT_STD "${VVE_CMAKE_IMPORT_STD_UUID}")
 set(CMAKE_CXX_MODULE_STD ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+if(CMAKE_TOOLCHAIN_FILE MATCHES "Emscripten\\.cmake$")
+   # Browser builds of the webgpu engine: Emscripten's libc++ needs its std module sources supplied.
+   include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmscriptenImportStd.cmake")
+endif()
 
 if(NOT DEFINED VVE_VCPKG_TRIPLET OR VVE_VCPKG_TRIPLET STREQUAL "")
    if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Windows")
@@ -76,6 +80,9 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND CMAKE_CXX_COMPILER_VERSION VERSION
    # and reject over-aligned allocations that would otherwise receive insufficient alignment.
    string(APPEND CMAKE_CXX_FLAGS " -fno-aligned-allocation -Werror=over-aligned")
 endif()
+
+set(VVE_ENGINE_IMPLEMENTATION_NAMESPACE "complex" CACHE STRING "Engine implementation compiled into the facade")
+set_property(CACHE VVE_ENGINE_IMPLEMENTATION_NAMESPACE PROPERTY STRINGS "complex" "simple" "webgpu")
 
 find_package(Doxygen QUIET)
 if(DOXYGEN_FOUND)
@@ -174,6 +181,10 @@ elseif(EXISTS "${VVE_VCPKG_INSTALLED_DIR}/share/SDL3/SDL3Config.cmake")
       CACHE PATH "SDL3 package configuration directory from vcpkg_installed" FORCE)
 endif()
 
+if(VVE_ENGINE_IMPLEMENTATION_NAMESPACE STREQUAL "webgpu")
+   # The webgpu engine needs neither Vulkan, vvppl nor Slang.
+   include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/WebGpu.cmake")
+else()
 find_package(Vulkan REQUIRED)
 
 # Vienna Vulkan Post Processing Library
@@ -296,6 +307,7 @@ if(NOT TARGET slang::slang)
       )
    endif()
 endif()
+endif() # Vulkan implementations
 
 find_package(SDL3 CONFIG REQUIRED)
 
@@ -328,14 +340,14 @@ if(WIN32)
    list(REMOVE_DUPLICATES VVE_WINDOWS_RUNTIME_DLLS)
 endif()
 
-set(VVE_ENGINE_IMPLEMENTATION_NAMESPACE "complex" CACHE STRING "Engine implementation compiled into the facade")
-set_property(CACHE VVE_ENGINE_IMPLEMENTATION_NAMESPACE PROPERTY STRINGS "complex" "simple")
-
 set(VVE_OUTPUT_CONFIG_DIR "$<LOWER_CASE:$<CONFIG>>")
 set(VVE_ARCHIVE_OUTPUT_DIR "${CMAKE_BINARY_DIR}/bin/${VVE_OUTPUT_CONFIG_DIR}/lib")
 set(VVE_LIBRARY_OUTPUT_DIR "${CMAKE_BINARY_DIR}/bin/${VVE_OUTPUT_CONFIG_DIR}/lib")
 set(VVE_MODULE_OUTPUT_DIR "${CMAKE_BINARY_DIR}/bin/${VVE_OUTPUT_CONFIG_DIR}/dll")
 set(VVE_PROJECT_CONFIG_DIR "${VVE_ENGINE_IMPLEMENTATION_NAMESPACE}/${VVE_OUTPUT_CONFIG_DIR}")
+if(EMSCRIPTEN)
+   set(VVE_PROJECT_CONFIG_DIR "${VVE_ENGINE_IMPLEMENTATION_NAMESPACE}-web/${VVE_OUTPUT_CONFIG_DIR}") # Pages, not native executables.
+endif()
 set(VVE_PROJECT_ARCHIVE_OUTPUT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/bin/${VVE_PROJECT_CONFIG_DIR}/lib")
 set(VVE_PROJECT_LIBRARY_OUTPUT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/bin/${VVE_PROJECT_CONFIG_DIR}/lib")
 set(VVE_PROJECT_RUNTIME_OUTPUT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/bin/${VVE_PROJECT_CONFIG_DIR}/exe")
@@ -476,7 +488,8 @@ if(VVE_BUILD_EXAMPLES AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/examples/CMakeList
    add_subdirectory(examples)
 endif()
 
-if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/CMakeLists.txt")
+# The white-box tests inspect Vulkan engines; the webgpu engine is tested through the example runs.
+if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/CMakeLists.txt" AND NOT VVE_ENGINE_IMPLEMENTATION_NAMESPACE STREQUAL "webgpu")
    add_subdirectory(tests)
 endif()
 

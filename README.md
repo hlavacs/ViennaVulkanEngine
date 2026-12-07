@@ -163,6 +163,9 @@ Delivery examples and share the applicable facade, shadow, MSAA and rendering
 tests. Complex additionally runs the full hybrid GI, SMAA and tone-mapping
 suites; Simple tests that unsupported feature requests are rejected.
 
+A third implementation, `webgpu`, renders with WebGPU and also runs the examples in a web browser; see
+[the webgpu engine](docs/webgpu.md) for its features, native and browser builds, and the GitHub Pages demos.
+
 Link applications to `ViennaVulkanEngine::ViennaVulkanEngine`; it supplies the ImGui and SDL3 headers and compile settings. The engine owns their runtime linkage. Adding their static archives directly to an executable can create separate ImGui contexts and SDL window registries beside the shared engine. Windows static-engine builds propagate these dependencies through CMake automatically.
 
 All six examples import `VVE.ExampleSupport` from `examples/common/ExampleSupport.ixx` and link `vve_example_support`. Its `assetRoot(argv0)` searches the current working directory, then the executable's ancestors for an `assets` directory, falling back to the source root configured through `VVE_ASSET_ROOT`. Its `frameLimit(argc, argv)` reads `--frames`; the default is 0, meaning run until the window closes. CTest always passes an explicit frame limit.
