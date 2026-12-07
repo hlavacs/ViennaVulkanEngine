@@ -63,6 +63,10 @@ namespace vve::webgpu {
 	auto AudioSystem::init() -> std::expected<void, Error> {
 		if (mixer_) { return {}; }
 		if (!MIX_Init()) { return fail(Error::platform_error, SDL_GetError()); }
+#ifdef __EMSCRIPTEN__
+		// The browser refills audio only between frames; SDL doubles this to 4096 frames (~85 ms), outlasting slow frames.
+		SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "2048");
+#endif
 		mixer_ = MIX_CreateMixerDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, nullptr);
 		if (!mixer_) {
 			const auto error = fail(Error::platform_error, SDL_GetError());

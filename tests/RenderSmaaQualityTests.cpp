@@ -58,7 +58,8 @@ bool historicalBaseline(simple::ForwardRenderer &gpu) {
 		receiptField(receipt, " api=", "\n"), receiptField(receipt, "\nformat=", " color_space="),
 		receiptField(receipt, " color_space=", " gui_format="), receiptField(receipt, " SDL_backend=", "\n"),
 		receiptField(receipt, " mutable_views=", " extent="), "128x128/native_unlit/no_GUI/3_frames_then_PNG/standard_samples"};
-	require(freezeLog.contains("[vve::simple] device: " + frozen[0]) && freezeLog.contains("IQ-03a grid=16 support=24"), "freeze capture provenance");
+	// The sealed log was written by the simple engine; the split literal survives the complex build's vve::simple rewrite.
+	require(freezeLog.contains("[vve::" "simple] device: " + frozen[0]) &&freezeLog.contains("IQ-03a grid=16 support=24"), "freeze capture provenance");
 	VkPhysicalDeviceDriverProperties driver{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
 	VkPhysicalDeviceProperties2 properties{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &driver};
 	vkGetPhysicalDeviceProperties2(gpu.physicalDevice.physicalDevice, &properties);
