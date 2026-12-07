@@ -239,7 +239,8 @@ export namespace vve::webgpu {
 		[[nodiscard]] ToneMapping toneMapping() const { return toneMapping_; }
 		[[nodiscard]] auto setGiSettings(GiSettings settings) -> std::expected<void, Error> { giSettings = settings; return {}; }
 		[[nodiscard]] static constexpr bool smaaEnabled() { return false; }
-		[[nodiscard]] std::uint32_t sampleCount() const { return antialiasing_ == Antialiasing::msaa4 ? 4U : 1U; }
+		/// @brief The deferred backend draws its G-buffer with one sample even when 4x MSAA was requested.
+		[[nodiscard]] std::uint32_t sampleCount() const { return antialiasing_ == Antialiasing::msaa4 && !usesDeferred() ? 4U : 1U; }
 
 	private:
 		/// @brief One resolved visible instance of the current window frame.

@@ -17,14 +17,15 @@ Vulkan engines.
 Windows, input, assets, audio, the scene graph and the GUI are shared with the other engines. The renderer provides the
 forward and the deferred backend, classic and physically based materials with all glTF maps, shadow maps for up to ten
 spot, point and directional lights (four cascades each), the sky panorama, the physical sky with clouds and haze,
-water waves, sprites, transparency, 4x MSAA (forward), Khronos PBR Neutral tone mapping, Dear ImGui with HUD images,
-PNG and linear captures, and the shadow-depth diagnostics.
+water waves, sprites, transparency, 4x MSAA (forward; the deferred backend draws without it), Khronos PBR Neutral tone
+mapping, Dear ImGui with HUD images, PNG and linear captures, and the shadow-depth diagnostics.
 
 Requests that need features the webgpu engine does not have yet return `Error::unsupported_feature`: the `hybrid_gi`
 backend, SMAA, tessellated terrain (`addTerrain`) and Vulkan native draws (`setNativeDraw`). A vvppl post-processing
-setup is accepted and ignored, because vvppl records Vulkan commands; the Island Air and post-processing examples are
-therefore not built for this engine. The white-box tests in `tests/` inspect the Vulkan engines and are skipped; the
-example runs registered in `examples/CMakeLists.txt` (forward and deferred) test this engine.
+setup is accepted and ignored, because vvppl records Vulkan commands; Island Air therefore uses the built-in tone
+mapping at the same exposure (without the vignette), and the post-processing example is not built for this engine. The
+white-box tests in `tests/` inspect the Vulkan engines and are skipped; the example runs registered in
+`examples/CMakeLists.txt` (forward and deferred) test this engine.
 
 ## Native build
 

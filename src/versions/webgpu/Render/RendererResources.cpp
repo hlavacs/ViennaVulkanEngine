@@ -48,7 +48,7 @@ namespace vve::webgpu {
 			return std::unexpected(Error::invalid_argument);
 		}
 		if (backend == backend_) { return {}; }
-		if (backend == RendererBackend::hybrid_gi || (backend == RendererBackend::deferred && antialiasing_ != Antialiasing::none)) {
+		if (backend == RendererBackend::hybrid_gi) {
 			return std::unexpected(Error::unsupported_feature);
 		}
 		if (initialized()) { return std::unexpected(Error::already_initialized); }
@@ -56,12 +56,12 @@ namespace vve::webgpu {
 		return {};
 	}
 
-	/// @brief Selects 4x multisampling before startup for the forward backend; SMAA is not available.
+	/// @brief Selects 4x multisampling before startup; only the forward backend uses it, and SMAA is not available.
 	auto ForwardRenderer::setAntialiasing(Antialiasing mode) -> std::expected<void, Error> {
 		if (mode != Antialiasing::none && mode != Antialiasing::msaa4 && mode != Antialiasing::smaa && mode != Antialiasing::msaa4_smaa) {
 			return std::unexpected(Error::invalid_argument);
 		}
-		if (mode == Antialiasing::smaa || mode == Antialiasing::msaa4_smaa || (mode == Antialiasing::msaa4 && usesDeferred())) {
+		if (mode == Antialiasing::smaa || mode == Antialiasing::msaa4_smaa) {
 			return std::unexpected(Error::unsupported_feature);
 		}
 		if (initialized()) { return std::unexpected(Error::already_initialized); }

@@ -37,7 +37,8 @@ function(vve_web_example target)
     target_link_options(${target} PRIVATE "SHELL:--shell-file \"${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html\"")
     set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html")
     foreach(entry IN LISTS ARGN)
-        target_link_options(${target} PRIVATE "SHELL:--preload-file \"${PROJECT_SOURCE_DIR}/${entry}\"")
+        cmake_path(ABSOLUTE_PATH entry BASE_DIRECTORY "${PROJECT_SOURCE_DIR}")
+        target_link_options(${target} PRIVATE "SHELL:--preload-file \"${entry}\"")
     endforeach()
 endfunction()
 
@@ -120,13 +121,14 @@ endif()
 add_subdirectory(racer)
 vve_web_example(racer "assets/racer@/assets/racer")
 
-# The remaining examples configure vvppl post-processing, which needs a Vulkan engine.
+# Island Air: ECS flight, conventional island airstrips and landing-only cargo deliveries.
+add_subdirectory(island_delivery)
+vve_web_example(island_delivery "${VVE_ISLAND_ASSET_DIR}@/assets/island_delivery")
+
+# The post-processing example configures vvppl, which needs a Vulkan engine.
 if(VVE_ENGINE_IMPLEMENTATION_NAMESPACE STREQUAL "webgpu")
     return()
 endif()
-
-# Island Air: ECS flight, conventional island airstrips and landing-only cargo deliveries.
-add_subdirectory(island_delivery)
 
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/postprocessing/CMakeLists.txt")
     add_subdirectory(postprocessing)

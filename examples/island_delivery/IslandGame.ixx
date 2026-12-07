@@ -1,6 +1,8 @@
 module;
 #include <imgui.h>
+#if __has_include(<VVPPL.h>)
 #include <VVPPL.h>
+#endif
 
 /** @file @brief ECS flight, cameras, cockpit instruments and delivery HUD using only VVE's public facade. */
 export module Island.Game;
@@ -83,12 +85,16 @@ struct GameSystem {
 		if (auto result = sound.init(world.template get<vve::AudioSystem>(), assetRoot, muted); !result) { return result; }
 		if (sound.deviceUnavailable) { std::cerr << "[island] audio output unavailable: " << world.template get<vve::AudioSystem>().lastError() << '\n'; }
 		// A restrained exposure curve preserves photographed surface detail and highlights.
+#if __has_include(<VVPPL.h>)
 		render->setPostProcessSetup([](vvppl::PostProcessing &pp) {
 			pp.addTonemap().exposure = 0.85F;
 			auto &vignette = pp.addVignette();
 			vignette.intensity = 0.16F;
 			vignette.radius = 0.8F;
 		});
+#else // Engines without the Vulkan post-processing library tone-map the same exposure, without the vignette.
+		if (auto result = render->setToneMapping({.op = vve::ToneMappingOperator::khronos_neutral, .exposure = 0.85F}); !result) { return result; }
+#endif
 		auto &gui=world.template get<vve::GuiSystem>();
 		// Rasterize a larger atlas instead of magnifying the tiny default bitmap font.
 		if (auto result=gui.configureFonts([] {
