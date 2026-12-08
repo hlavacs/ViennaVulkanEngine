@@ -161,6 +161,21 @@ Cabin filtering, reverberation and sound propagation around obstacles are not
 implemented; use separate interior/exterior recordings and existing volume
 controls for cabin transitions.
 
+## In the browser
+
+The `webgpu` implementation also runs the examples in a web browser
+(<https://hlavacs.github.io/ViennaVulkanEngine/>). The audio API is the same; SDL3 plays
+through its Emscripten backend. Two things differ:
+
+- Browsers start sound only after the first click or key press on the page.
+- SDL refills the audio buffer from the browser's event loop, that is, only between
+  frames. The webgpu engine requests 4096 sample frames there (about 90 ms at 44.1 kHz)
+  instead of SDL's 2048, so a slow frame does not empty the buffer and make the
+  sound crackle. Sounds start correspondingly later than in native builds.
+
+`audio_demo` is not among the browser pages; the Crate Collector game, Ring Racer and
+Island Air play music and effects there.
+
 ## Verification
 
 `AudioSystemTests` authors WAV fixtures in C++ and checks overlap, looping,

@@ -22,7 +22,7 @@ You should know what a variable, function, \api{if} statement, loop, and simple 
 \subsection*{Code labels and scope}
 Listings called \emph{complete programs} include their imports and \api{main}. Listings called \emph{excerpts} belong inside the named function or assume the stated variables. File paths in excerpts must name files on your machine. The small built-in-scene and moving-cube programs require no external artwork.
 
-This edition was updated on 29 October 2026 against V3 commit \api{24760ae1} (25 October). It covers the public \api{VVEngine} module and \api{simple} implementation, including deferred rendering, physical sky, terrain, mesh-based water, device selection and spatial audio. V3 is the branch; simple is the implementation. The source remains authoritative when changing checkout. Forward-path implementation chapters explain the default path; the later backend chapter explains its shared and deferred stages.
+This edition was updated on 29 October 2026 against V3 commit \api{24760ae1} (25 October). It covers the public \api{VVEngine} module and \api{simple} implementation, including deferred rendering, physical sky, terrain, mesh-based water, device selection and spatial audio. V3 is the branch; simple is the implementation. The source remains authoritative when changing checkout. Forward-path implementation chapters explain the default path; the later backend chapter explains its shared and deferred stages. Section~\ref{sec:other-implementations}, added in December 2026, places simple beside the two other implementations, complex and webgpu, and shows the examples running in a web browser.
 \clearpage
 \tableofcontents
 
@@ -477,7 +477,7 @@ CMake selects a concrete type; the factory allocates an object of that type.
 \subsection*{Implementation}
 CMake setting                                          makeEngineImpl()            Facade constructor aliases simple                                                 new owner                  service references EngineImpl
 
-1. Configure the build. VVE\_ENGINE\_IMPLEMENTATION\_NAMESPACE selects src/implementations/<name>.ixx and the corresponding engine source folder. The current repository supplies only simple. Selecting a new name requires an actual compatible implementation and adapter; changing the setting alone cannot create one. 2. Compile the adapter. The simple adapter defines detail::EngineImpl as simple::Engine, and matching aliases for every wrapped subsystem. An alias names the concrete type. It is not an allocated object and it is not a runtime plugin selector. 3. Collect options. The facade extracts ApplicationName, MaxFrames and optional window descriptors. UserSystems are retained for the later system-tuple setup rather than passed into the backend factory. 4. Allocate the implementation. Inline detail::makeEngineImpl() calls make\_unique<EngineImpl>. With explicit windows it also passes WindowsImpl containing their descriptors; otherwise it uses the constructor without that argument. The resulting unique\_ptr is the facade owner. 5. Bind services and systems. The facade obtains impl\_->ecs(), assets(), gui(), windowSystem() and renderSystem(). It constructs wrappers referring to those objects. Then it copies/moves the supplied user-system bundle or default-constructs the systems.
+1. Configure the build. VVE\_ENGINE\_IMPLEMENTATION\_NAMESPACE selects src/implementations/<name>.ixx and the corresponding engine source folder. The repository supplies three implementations: complex (the default), simple, which this book follows, and webgpu (section~\ref{sec:other-implementations}). Selecting a new name requires an actual compatible implementation and adapter; changing the setting alone cannot create one. 2. Compile the adapter. The simple adapter defines detail::EngineImpl as simple::Engine, and matching aliases for every wrapped subsystem. An alias names the concrete type. It is not an allocated object and it is not a runtime plugin selector. 3. Collect options. The facade extracts ApplicationName, MaxFrames and optional window descriptors. UserSystems are retained for the later system-tuple setup rather than passed into the backend factory. 4. Allocate the implementation. Inline detail::makeEngineImpl() calls make\_unique<EngineImpl>. With explicit windows it also passes WindowsImpl containing their descriptors; otherwise it uses the constructor without that argument. The resulting unique\_ptr is the facade owner. 5. Bind services and systems. The facade obtains impl\_->ecs(), assets(), gui(), windowSystem() and renderSystem(). It constructs wrappers referring to those objects. Then it copies/moves the supplied user-system bundle or default-constructs the systems.
 
 \begin{lstlisting}[language={}]
 // The selected adapter establishes the type:
@@ -3457,6 +3457,61 @@ Begin with \api{Engine::step}, then follow one public creation or update request
 \end{longtable}}
 
 Use \path{tests/CMakeLists.txt} to locate the registered executable nearest the behavior you are studying. Engine tests may inspect implementation details, while examples demonstrate facade-only application code. This distinction explains why imports in tests can differ from imports in your game.
+
+\lesson{Other implementations and the browser}\label{sec:other-implementations}
+This book follows \api{simple}, but the facade is bound to one of three implementations. The selection works exactly as in Part I: \api{VVE_ENGINE_IMPLEMENTATION_NAMESPACE} names a folder under \path{src/versions/} and the adapter \path{src/implementations/<name>.ixx}, which defines \api{detail::EngineImpl} and the subsystem aliases.
+
+{\small
+\begin{longtable}{@{}p{0.14\linewidth}p{0.22\linewidth}p{0.58\linewidth}@{}}
+\toprule Name & Graphics interface & Purpose \\\midrule
+\api{complex} & Vulkan & The default. Full feature set, including the hybrid GI renderer, SMAA and vvppl post-processing. \\
+\api{simple} & Vulkan & This book's teaching implementation. Unsupported requests return an error instead of being emulated. \\
+\api{webgpu} & WebGPU & Added in December 2026. Runs natively and in a web browser; the subject of this chapter. \\
+\bottomrule
+\end{longtable}}
+
+\subsection*{The examples in a web browser}
+Open \href{https://hlavacs.github.io/ViennaVulkanEngine/}{\nolinkurl{https://hlavacs.github.io/ViennaVulkanEngine/}} in a browser with WebGPU, such as current Chrome or Edge. The pages run eight unchanged example programs: the simple forward demo, the test scene, the Crate Collector game, the hierarchy car, the light and shadow debug scene, Sea Keep, Ring Racer and Island Air. Click the picture before typing; browsers also start sound only after a click. Text after a question mark becomes program options, so \api{game.html?renderer=deferred} runs \api{game --renderer deferred}.
+
+The same game sources therefore run on three engines. That is the facade's promise from the first chapters made visible: a game that only imports \api{VVEngine} cannot tell which implementation serves it, as long as it uses features that implementation provides.
+
+\subsection*{What changes behind the facade}
+The webgpu implementation reuses the scene, asset, audio, window and input code of the Vulkan engines and the GUI system's interface almost unchanged. About 5{,}400 of its 8{,}100 lines are such adapted copies. The renderer and the GUI's drawing code are new: owners of WebGPU objects in \path{Render/Gpu.ixx}, resource creation in \path{Render/RendererResources.cpp}, the passes in \path{Render/RendererDraw.cpp}, and WGSL shaders in \path{shaders/} that follow the Vienna WebGPU Engine and evaluate VVE's light, material and sky data. Comparing the two renderers is a good exercise, because WebGPU makes the implementation do less by hand:
+
+{\small
+\begin{longtable}{@{}p{0.30\linewidth}p{0.64\linewidth}@{}}
+\toprule Vulkan in the simple engine & WebGPU in the webgpu engine \\\midrule
+Instance, physical device, logical device, queues & Instance, adapter, device and one queue, requested asynchronously \\
+Swapchain images, acquire and present & A configured surface; one current texture per frame \\
+Descriptor sets and push constants & Three bind groups (scene, lighting, material); per-object data in a storage buffer indexed by the instance index \\
+Image layouts, barriers, fences, frames in flight & Tracked by WebGPU; the engine records passes and submits \\
+VMA allocations & Buffers and textures created by the device \\
+Slang compiled to SPIR-V & WGSL text, embedded in the program and compiled at startup \\
+\bottomrule
+\end{longtable}}
+
+What WebGPU cannot express is not emulated. The \api{hybrid_gi} renderer, SMAA, tessellated terrain from \api{addTerrain} and Vulkan code passed to \api{setNativeDraw} return \api{Error::unsupported_feature}. A vvppl post-processing setup is accepted and ignored, because vvppl records Vulkan commands. MSAA is used by the forward renderer; the deferred renderer draws with one sample.
+
+\subsection*{Building webgpu}
+Natively, configure a separate build directory and build as usual; the Vulkan SDK and Slang are not needed.
+\begin{lstlisting}[language={}]
+cmake --preset release-windows -B build/webgpu-release-windows `
+      -DVVE_ENGINE_IMPLEMENTATION_NAMESPACE=webgpu
+cmake --build build/webgpu-release-windows
+\end{lstlisting}
+For the browser, Emscripten compiles the engine and the examples to WebAssembly. From a Bash shell with emsdk 5.0.6, CMake 4 and Ninja:
+\begin{lstlisting}[language={}]
+source <emsdk>/emsdk_env.sh
+./build_web.sh
+python3 -m http.server -d build/webgpu-web/site
+\end{lstlisting}
+Three details make the unchanged programs work there. The example's blocking frame loop stays: compiled with ASYNCIFY, \api{Engine::step()} returns control to the browser until the next animation frame, which presents the picture and delivers input. Assets named with \api{vve_web_example} in \path{examples/CMakeLists.txt} are packed into a data file and appear in a virtual file system at the paths the program expects. And because Emscripten's standard library ships without the sources of \api{import std}, \path{cmake/EmscriptenImportStd.cmake} fetches them from the matching LLVM release.
+
+Pushing a tag to GitHub runs \path{.github/workflows/web-demo.yml}, which builds the site with the same script and publishes it on GitHub Pages.
+
+\subsection*{What was checked}
+In December 2026 the webgpu example runs were executed natively with wgpu-native on Linux over lavapipe, forward and deferred, and captures of the earlier examples were compared with the complex engine's; the browser pages were run in Chromium with a software GPU, and Island Air also in Chrome on Windows. The white-box tests in \path{tests/} inspect the Vulkan engines and are not built for webgpu. \path{docs/webgpu.md} records the design and its limits.
+\source{src/implementations/webgpu.ixx; src/versions/webgpu/; docs/webgpu.md; build_web.sh; examples/web/}
 
 \lesson{Verification, limits, and rebuilding these guides}
 This edition was checked against V3 source 24760ae1 on 29 October 2026. The refresh compares API contracts and examples with source, lists current test registrations and rebuilds the PDFs. It does not claim fresh engine test passes, execution of every listing or new Windows/Linux/macOS runtime coverage. Historical validation on 17 October reported 85 of 88 Windows Release tests passing, with sandbox path-resolution and undiagnosed fast-fail failures; that older result is not the status of the present revision.

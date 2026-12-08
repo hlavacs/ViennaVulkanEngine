@@ -174,3 +174,23 @@ No application asset or dependency blockers remain for this Linux checkout.
 Physical GPU access was unavailable to this session, so these results describe
 software Vulkan. The supplied Windows path was inaccessible; Windows and macOS
 builds and execution remain unverified.
+
+## WebGPU implementation
+
+The `webgpu` implementation ([the webgpu engine](webgpu.md)) accepts the same `--renderer` option. `forward` and
+`deferred` work in native and browser builds; `hybrid-gi` returns `Error::unsupported_feature`, and the examples then
+report `Renderer selection failed: unsupported_feature`. When 4x MSAA is requested, the forward backend uses it and the
+deferred backend draws with one sample. In the browser, the option is a URL parameter, for example
+<https://hlavacs.github.io/ViennaVulkanEngine/game.html?renderer=deferred>.
+
+Every example except `postprocessing` is built for `webgpu` (vvppl records Vulkan commands); all of them except
+`audio_demo` have a browser page. Recorded webgpu runs, December 2026:
+
+- Native CTest runs with wgpu-native over lavapipe on Linux: `hierarchy_car`, the four `racer` modes and the
+  `island_delivery` runs in forward and deferred; `game`, `audio_demo` and `light_shadow_debug` in forward.
+- Browser pages in Chromium with SwiftShader: `simple_forward_demo`, `testscene` (forward and deferred), `game`
+  (deferred), `hierarchy_car`, `light_shadow_debug`, `sponza` and `island_delivery` (forward and deferred).
+- The published Island Air page in Chrome on Windows and in the Claude desktop app's browser on AMD integrated
+  graphics.
+
+The Ring Racer page and physical GPUs on Linux and macOS remain unverified.

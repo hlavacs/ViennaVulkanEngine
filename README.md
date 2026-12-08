@@ -2,11 +2,17 @@
 
 [![Build](https://github.com/hlavacs/ViennaVulkanEngine/actions/workflows/build.yml/badge.svg?branch=V3)](https://github.com/hlavacs/ViennaVulkanEngine/actions/workflows/build.yml)
 
+**Run the examples in your browser: <https://hlavacs.github.io/ViennaVulkanEngine/>.** The pages run the unchanged
+example programs, built with the WebGPU implementation of the engine and compiled to WebAssembly. They need a browser
+with WebGPU, such as current Chrome or Edge. See [Browser demos and the webgpu implementation](#browser-demos-and-the-webgpu-implementation).
+
 ## Automated compilation checks
 
 The [Build workflow](.github/workflows/build.yml) compiles and links the engine, examples,
-games and test executables on every push and pull request. It runs 12 jobs: both engine
-implementations per platform and configuration.
+games and test executables on every push and pull request. It runs 12 jobs: both Vulkan engine
+implementations (`complex` and `simple`) per platform and configuration. The separate
+[Web Demos workflow](.github/workflows/web-demo.yml) builds the `webgpu` implementation for the browser and publishes
+the demo pages; see [below](#browser-demos-and-the-webgpu-implementation).
 
 | Platform | Runner | Compiler | Configurations |
 | --- | --- | --- | --- |
@@ -40,10 +46,67 @@ checks package ABI hashes. Failed jobs upload build and dependency logs for 14 d
 Independent jobs keep running if one platform fails, and a new push cancels the previous
 run for the same branch or pull request.
 
-After pushing the workflow, open the repository's Actions tab to inspect the jobs for both engines.
+After pushing the workflow, open the repository's Actions tab to inspect the jobs for both Vulkan engines.
 Manual runs are available through Run workflow once this file is on the default branch.
 No repository secrets are needed for these public dependency downloads. GPU runtime
 checks can be added separately with a suitable driver and presentation setup.
+
+## Browser demos and the webgpu implementation
+
+<https://hlavacs.github.io/ViennaVulkanEngine/> runs eight examples in the browser: the simple forward demo, the test
+scene, the Crate Collector game, the hierarchy car, the light and shadow debug scene, Sea Keep (Sponza), Ring Racer and
+Island Air. Click a canvas before typing so that it receives the keyboard; browsers also start sound only after a click.
+URL parameters become program options: `game.html?renderer=deferred` runs `game --renderer deferred`, and
+`island_delivery.html?no-msaa` runs Island Air without multisampling.
+
+The pages come from `webgpu`, the third implementation of the `VVEngine` facade next to `complex` and `simple`. It
+renders with WebGPU instead of Vulkan: natively through wgpu-native (the default) or Dawn, and in the browser through
+Emscripten's emdawnwebgpu. All three use the standard WebGPU C API (`webgpu/webgpu.h`), so one source tree serves them.
+Windows, input, assets, audio, the scene graph and the GUI are shared with the Vulkan engines; the renderer and its
+WGSL shaders follow the [Vienna WebGPU Engine](https://github.com/hlavacs/Vienna-WebGPU-Engine) and evaluate VVE's
+light, material and sky data, so the examples look as they do with Vulkan.
+
+| Supported | Not available (`Error::unsupported_feature`) |
+| --- | --- |
+| Forward and deferred rendering, classic and PBR materials with all glTF maps | The `hybrid_gi` backend |
+| Shadow maps for up to ten spot, point and directional lights | SMAA |
+| Sky panorama, physical sky with clouds and haze, water waves, sprites, transparency | Tessellated terrain (`addTerrain`) |
+| 4x MSAA (forward; deferred draws without it), Khronos PBR Neutral tone mapping | Vulkan native draws (`setNativeDraw`) |
+| Dear ImGui with HUD images, PNG and linear captures, shadow-depth diagnostics | vvppl post-processing (a setup is ignored) |
+
+Because vvppl records Vulkan commands, the post-processing example is not built for `webgpu`, and Island Air replaces
+its vvppl tone curve with the built-in Neutral tone mapping at the same exposure, without the vignette. The white-box
+tests in `tests/` inspect the Vulkan engines and are not built for `webgpu`; its example runs, forward and deferred,
+are registered in `examples/CMakeLists.txt`.
+
+Build it natively in a separate build directory. The Vulkan SDK and Slang are not needed; CMake downloads the WebGPU
+distribution and the wgpu-native binary while configuring.
+
+```powershell
+cmake --preset release-windows -B build/webgpu-release-windows -DVVE_ENGINE_IMPLEMENTATION_NAMESPACE=webgpu
+cmake --build build/webgpu-release-windows
+```
+
+For the browser, `build_web.sh` builds all demo pages with [emsdk](https://emscripten.org/docs/getting_started/downloads.html)
+5.0.6, CMake 4 and Ninja, and stages them as a static site in `build/webgpu-web/site`:
+
+```bash
+source <emsdk>/emsdk_env.sh
+./build_web.sh
+python3 -m http.server -d build/webgpu-web/site   # open http://localhost:8000
+```
+
+The Web Demos workflow runs the same script and deploys the site to GitHub Pages whenever a tag is pushed:
+
+```text
+git tag web-demo-5
+git push origin web-demo-5
+```
+
+This needs two repository settings: **Settings > Pages > Source** set to **GitHub Actions**, and the `github-pages`
+environment (**Settings > Environments**) allowing deployments from tags. The workflow can also be started by hand
+once it is on the default branch. [The webgpu engine](docs/webgpu.md) documents the design, the browser frame loop and
+the dependency builds.
 
 ## Setup
 
@@ -144,7 +207,7 @@ The public facade is the C++ module `VVEngine` in namespace `vve` (sources in `s
 VVE_ENGINE_IMPLEMENTATION_NAMESPACE
 ```
 
-CMake compiles `src/implementations/<name>.ixx`, the only facade file that names the implementation, together with `src/versions/<name>/`. User code still uses namespace `vve`; implementation code lives in `vve::simple` or `vve::complex`.
+CMake compiles `src/implementations/<name>.ixx`, the only facade file that names the implementation, together with `src/versions/<name>/`. User code still uses namespace `vve`; implementation code lives in `vve::complex`, `vve::simple` or `vve::webgpu`.
 
 Use `--all` to build Complex and Simple separately in one invocation on Windows, Linux or macOS. For example, `build_windows.cmd --all --no-tests` builds both Release variants without running CTest. Without `--no-tests`, each variant runs its normal test suite. Binaries remain in `bin/complex` and `bin/simple`; `--all` does not combine the engines into one executable.
 
@@ -164,7 +227,7 @@ tests. Complex additionally runs the full hybrid GI, SMAA and tone-mapping
 suites; Simple tests that unsupported feature requests are rejected.
 
 A third implementation, `webgpu`, renders with WebGPU and also runs the examples in a web browser; see
-[the webgpu engine](docs/webgpu.md) for its features, native and browser builds, and the GitHub Pages demos.
+[Browser demos and the webgpu implementation](#browser-demos-and-the-webgpu-implementation).
 
 Link applications to `ViennaVulkanEngine::ViennaVulkanEngine`; it supplies the ImGui and SDL3 headers and compile settings. The engine owns their runtime linkage. Adding their static archives directly to an executable can create separate ImGui contexts and SDL window registries beside the shared engine. Windows static-engine builds propagate these dependencies through CMake automatically.
 
@@ -312,7 +375,7 @@ Every test is a C++ executable built from one file in `tests/` and registered in
 
 ## Ring Racer
 
-`examples/racer` is an intermediate game on the facade: lap racing against three computer cars, a time trial against your ghost, night mode with headlights and a photographed sky, a countryside with grandstand, paddock, town, farm and fields, and engine, tyre, crash and crowd sounds. It shows user systems, the ECS, box colliders in game code, procedural meshes, pitched audio and most render features. When examples are enabled, CMake downloads Kenney's Racing and City Builder starter kits into the ignored `assets/racer/kenney` folders during configuration. See [examples/racer/README.md](examples/racer/README.md).
+`examples/racer` is an intermediate game on the facade: lap racing against three computer cars, a time trial against your ghost, night mode with headlights and a photographed sky, a countryside with grandstand, paddock, town, farm and fields, and engine, tyre, crash and crowd sounds. It shows user systems, the ECS, box colliders in game code, procedural meshes, pitched audio and most render features. When examples are enabled, CMake downloads Kenney's Racing and City Builder starter kits into the ignored `assets/racer/kenney` folders during configuration. See [examples/racer/README.md](examples/racer/README.md). Play it in the browser at <https://hlavacs.github.io/ViennaVulkanEngine/racer.html>.
 
 ## Island Air
 
@@ -322,6 +385,7 @@ A small map shows a direction arrow and runway orientation; nose-wheel steering 
 It includes bounded scenery streaming, chase/pilot-eye cameras, PBR scenery, animated water and recorded positional aircraft audio.
 CMake downloads hash-pinned external assets into the build directory; the repository contains no game asset binaries.
 See [examples/island_delivery/README.md](examples/island_delivery/README.md) for controls, build options and deterministic tests.
+Play it in the browser at <https://hlavacs.github.io/ViennaVulkanEngine/island_delivery.html>.
 
 ## Rendering features
 

@@ -49,6 +49,22 @@ On Windows use `build_windows.cmd release`, then
 also include the example. The game locates assets beside its executable, so it
 can be launched from another working directory.
 
+## In the browser
+
+Island Air also runs in the browser at
+<https://hlavacs.github.io/ViennaVulkanEngine/island_delivery.html>, built with the
+[webgpu implementation](../../docs/webgpu.md). The page preloads the downloaded
+assets (about 13 MB). Click the picture first so that it receives the keys; the
+controls are the same. URL parameters become options, for example
+`island_delivery.html?renderer=deferred&weather=fog` or `?no-msaa`.
+
+The webgpu engine has no vvppl post-processing, so the game uses the engine's
+Khronos PBR Neutral tone mapping at the same exposure (0.85) and shows no vignette.
+Its deferred backend draws without MSAA. A natively built webgpu Island Air passes
+the game's forward and deferred runs (departure, autopilot delivery, cockpit, map,
+airport, cargo loop and remote airport); the separate logic and scene test programs
+are built only for the Vulkan engines.
+
 ## Configure-time assets
 
 Enabling examples downloads the aircraft, Kenney service vehicles, original Poly Haven photographs and

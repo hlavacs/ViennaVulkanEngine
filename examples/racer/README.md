@@ -5,6 +5,10 @@ see-through ghost of your best lap. Day races run under a photographed sky throu
 spectators, a paddock, a small town, a farm, fields, a pond and fences; at night every car drives with headlights. You
 hear the engines rise and fall with the speed, the tyres squeal, crashes, the countdown, lap chimes, birds and the crowd.
 
+Ring Racer also runs in the browser at <https://hlavacs.github.io/ViennaVulkanEngine/racer.html>, built with the
+[webgpu implementation](../../docs/webgpu.md). Click the picture first so that it receives the keys; URL parameters
+become options, for example `racer.html?night&time-trial`.
+
 ## Controls
 
 | Key | Action |

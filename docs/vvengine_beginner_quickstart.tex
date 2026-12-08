@@ -6,7 +6,7 @@
 \guidecover{Your first VVE program}{A short guide for a first project}{You need basic C++: variables, functions, and structs. You do not need to know Vulkan, shaders, or how a game engine works. Start with a supplied example, then build a small program of your own.}
 
 \section*{A route through this guide}
-Read sections 1--4 to build the engine and show a scene. Section 5 adds code that runs every frame. The remaining sections explain input, models, the scene tree, GUI images, sound, and common failures. The longer companion, \path{simple_engine_explained.pdf}, explains each idea more slowly and then follows the implementation.
+Read sections 1--4 to build the engine and show a scene. Section 5 adds code that runs every frame. To look at the examples before building anything, start with the last section: they run in a web browser. The remaining sections explain input, models, the scene tree, GUI images, sound, and common failures. The longer companion, \path{simple_engine_explained.pdf}, explains each idea more slowly and then follows the implementation.
 
 VVE means Vienna Vulkan Engine. Your program calls a public interface called the \emph{facade}. The engine implementation handles the platform and GPU work behind that interface. Write \api{import VVEngine;} and use names beginning with \api{vve::}. Link the engine's CMake target. Both steps are necessary.
 
@@ -318,5 +318,45 @@ Read the longer guide for a complete moving-cube project, ECS-to-render synchron
 \subsection*{Ring Racer's downloaded assets}
 The \api{racer} example uses models and sounds from Kenney's \href{https://github.com/KenneyNL/Starter-Kit-Racing}{Starter Kit Racing} and \href{https://github.com/KenneyNL/Starter-Kit-City-Builder}{Starter Kit City Builder}; these assets are CC0. With examples enabled, CMake downloads both kits into the ignored folders \path{assets/racer/kenney/racing} and \path{assets/racer/kenney/city}. The first configure needs internet; later configurations reuse cached downloads and restore missing copies. Texture paths, including \path{models/Textures/colormap.png}, stay intact. See \path{cmake/RacerAssets.cmake} for pinned versions and \path{examples/racer/README.md} for the files used.
 
-\textbf{Edition.} Updated 29 October 2026 against V3 commit \api{24760ae1} (25 October). This refresh checks documentation against source; it does not claim fresh engine-test or cross-platform runtime results. See \path{Audio.md} for optional positional sound, \path{deferred-renderer.md} for backend details and \path{RenderDoc.md} for GPU capture instructions.
+\section{Run the examples in a web browser}\label{sec:browser}
+The quickest look at VVE needs no build at all. Open \href{https://hlavacs.github.io/ViennaVulkanEngine/}{\nolinkurl{https://hlavacs.github.io/ViennaVulkanEngine/}} in a browser with WebGPU, such as current Chrome or Edge. Each link starts one of the supplied example programs: the simple forward demo, the test scene, the Crate Collector game, the hierarchy car, the light and shadow debug scene, Sea Keep, Ring Racer and Island Air. Click the picture before typing so that it receives the keyboard; the browser also starts sound only after a click.
+
+Text after a question mark in the address becomes program options. \api{game.html?renderer=deferred} runs \api{game --renderer deferred}, and \api{island_delivery.html?weather=fog} starts Island Air in sea fog. Several options are joined with \api{&}.
+
+\subsection*{A third implementation}
+The pages come from a third implementation behind the same facade. \api{complex}, the default, and \api{simple} render with Vulkan. \api{webgpu} renders with WebGPU, a newer graphics interface that web browsers also offer. Natively it uses the wgpu-native library; in the browser, Emscripten compiles the program to WebAssembly and the browser draws it. Your program does not change: it still writes \api{import VVEngine;}, uses \api{vve::} names and links the same CMake target. Only the CMake choice differs. In a Developer PowerShell for Visual Studio:
+\begin{lstlisting}[language={}]
+cmake --preset release-windows -B build/webgpu-release-windows `
+      -DVVE_ENGINE_IMPLEMENTATION_NAMESPACE=webgpu
+cmake --build build/webgpu-release-windows
+.\bin\webgpu\release\exe\simple_forward_demo.exe --frames 120
+\end{lstlisting}
+Linux and macOS use their matching preset. This build needs neither the Vulkan SDK nor Slang; CMake downloads the WebGPU library while configuring.
+
+\subsection*{What the WebGPU engine can and cannot do}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+Available & Returns \api{Error::unsupported_feature} \\\midrule
+Forward and deferred rendering; classic and PBR materials & The \api{hybrid_gi} renderer and SMAA \\
+Shadows for up to ten lights; sky panorama and physical sky & Terrain from \api{addTerrain} \\
+Water, sprites, transparency, GUI, PNG capture & Vulkan code in \api{setNativeDraw} \\
+4x MSAA with the forward renderer; Neutral tone mapping & vvppl post-processing (a setup is ignored) \\
+\bottomrule
+\end{tabularx}
+
+\subsection*{Your own program in the browser}
+Browser pages are built from a Bash shell with emsdk 5.0.6, CMake 4 and Ninja:
+\begin{lstlisting}[language={}]
+source <emsdk>/emsdk_env.sh
+./build_web.sh
+python3 -m http.server -d build/webgpu-web/site
+\end{lstlisting}
+Then open \nolinkurl{http://localhost:8000}. To give the program from section 3 a page, add one line after \api{add_subdirectory(mygame)} in \path{examples/CMakeLists.txt}. Name every folder the program reads, relative to the repository root, followed by \api{@} and the path the program uses at run time:
+\begin{lstlisting}[language={}]
+vve_web_example(mygame "assets/mygame@/assets/mygame")
+\end{lstlisting}
+The browser has no access to your disk, so these folders are packed into a data file next to the page. The engine's frame loop stays as it is: \api{engine.step()} hands control back to the browser once per frame.
+\source{docs/webgpu.md; build_web.sh; examples/CMakeLists.txt; examples/web/shell.html}
+
+\textbf{Edition.} Updated 29 October 2026 against V3 commit \api{24760ae1} (25 October). The browser section was added in December 2026 with the \api{webgpu} implementation. This refresh checks documentation against source; it does not claim fresh engine-test or cross-platform runtime results. See \path{Audio.md} for optional positional sound, \path{deferred-renderer.md} for backend details and \path{RenderDoc.md} for GPU capture instructions.
 \end{document}

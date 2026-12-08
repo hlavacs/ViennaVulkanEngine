@@ -3,6 +3,10 @@
 Complex is the default and implements the full rendering feature set. Simple builds
 the same game sources against the same VVEngine facade. On Windows, use
 `build_windows.cmd --simple`. Add `--no-tests` to build without running tests.
+A third implementation, [webgpu](webgpu.md), builds the same sources with WebGPU,
+also for the web browser; the examples run at
+<https://hlavacs.github.io/ViennaVulkanEngine/>. This guide follows the Vulkan
+code of the Simple engine.
 
 ## Follow one frame
 

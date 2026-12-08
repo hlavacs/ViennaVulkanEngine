@@ -72,6 +72,14 @@ a shadow array with the *Slice* selector. With 4x MSAA the G-buffer images are
 multisampled; the viewer shows one sample at a time or their average.
 *Save Texture* writes any of them as PNG, EXR or DDS.
 
+## The webgpu implementation
+
+The `webgpu` implementation ([the webgpu engine](webgpu.md)) does not use
+`VK_EXT_debug_utils` and sets no pass labels, so the names described here appear
+only for the Vulkan engines. A native webgpu build renders through wgpu-native's
+backend (Vulkan, Direct3D 12 or Metal), which RenderDoc can capture without VVE's
+names. Browser builds cannot be captured with RenderDoc.
+
 ## Notes
 
 - Names and labels need `VK_EXT_debug_utils`. RenderDoc provides it while it

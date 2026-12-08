@@ -5,6 +5,9 @@ WebGPU instead of Vulkan, so the same example sources also run in a web browser.
 `-DVVE_ENGINE_IMPLEMENTATION_NAMESPACE=webgpu` in a separate build directory; user code still imports `VVEngine` and
 uses namespace `vve`, while the implementation lives in `src/versions/webgpu` (namespace `vve::webgpu`).
 
+The browser demos run at <https://hlavacs.github.io/ViennaVulkanEngine/>: the simple forward demo, the test scene, the
+Crate Collector game, the hierarchy car, the light and shadow debug scene, Sea Keep (Sponza), Ring Racer and Island Air.
+
 The WebGPU setup follows the [Vienna WebGPU Engine](https://github.com/hlavacs/Vienna-WebGPU-Engine): its
 WebGPU-distribution provides wgpu-native by default (precompiled), Dawn with `-DWEBGPU_BACKEND=DAWN`, and emdawnwebgpu in
 the browser. The engine uses only the standard C API (`webgpu/webgpu.h`), so all three compile the same code. Its WGSL
@@ -53,9 +56,16 @@ python3 -m http.server -d build/webgpu-web/site  # open http://localhost:8000
 ```
 
 Each example becomes a page (`examples/web/shell.html`) with its assets preloaded into the virtual file system, and
-`examples/web/index.html` lists them. URL parameters become program options: `game.html?renderer=deferred` runs
+`examples/web/index.html` lists them. `vve_web_example(<target> <directory>[@<mount>] ...)` in
+`examples/CMakeLists.txt` names the directories to preload; relative paths start at the repository root, and Island Air
+preloads its downloaded asset cache (`VVE_ISLAND_ASSET_DIR`, about 13 MB). URL parameters become program options: `game.html?renderer=deferred` runs
 `game --renderer deferred`. The examples keep their blocking frame loops; with ASYNCIFY, `Engine::step()` returns
 control to the browser until its next animation frame, which presents the canvas and delivers input.
+
+Audio uses SDL's Emscripten backend, which refills its buffer from the browser's event loop, that is, only between
+frames. The webgpu engine therefore asks for 4096 sample frames in the browser (about 90 ms at 44.1 kHz) instead of
+SDL's 2048, so that a slow frame does not empty the buffer and make the sound crackle. Browsers start audio only after
+the first click on the page.
 
 Emscripten ships libc++ without the sources of its `import std` module. When CMake is configured with the Emscripten
 toolchain, `cmake/EmscriptenImportStd.cmake` fetches `libcxx/modules` from the LLVM release that matches Emscripten's
@@ -63,7 +73,16 @@ libc++ and points CMake at them.
 
 ## Publishing the demos
 
-`.github/workflows/web-demo.yml` runs `build_web.sh` and deploys the site to GitHub Pages when a tag is pushed, or when
-the workflow is started by hand. In the repository settings, set **Pages > Source** to **GitHub Actions** once. The demos
-then run at `https://<owner>.github.io/<repository>/`; visitors need a browser with WebGPU (current Chrome and Edge,
-Firefox 141+ on Windows, Safari 26).
+`.github/workflows/web-demo.yml` runs `build_web.sh` and deploys the site to GitHub Pages when a tag is pushed:
+
+```text
+git tag web-demo-5
+git push origin web-demo-5
+```
+
+The workflow can also be started by hand (**Actions > Web Demos > Run workflow**), but GitHub offers that button only
+once the workflow file is on the default branch. Two repository settings are needed once: **Settings > Pages > Source**
+set to **GitHub Actions**, and the `github-pages` environment (**Settings > Environments**) allowing deployments from
+tags, either with no restriction or with a tag rule such as `*`. The demos then run at
+`https://<owner>.github.io/<repository>/`, for this repository <https://hlavacs.github.io/ViennaVulkanEngine/>. Visitors
+need a browser with WebGPU (current Chrome and Edge, Firefox 141+ on Windows, Safari 26).

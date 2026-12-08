@@ -11,7 +11,9 @@ not establish graphics coverage. Run `ctest --test-dir <build> -N` for local reg
 All renderer choices are compiled into the simple engine. Forward rendering is
 always the default; no CMake renderer option or process-wide selection is used.
 The existing `VVE_ENGINE_IMPLEMENTATION_NAMESPACE` still selects the complete
-engine implementation.
+engine implementation. The `webgpu` implementation has its own forward and deferred
+backends written in WGSL; it has no hybrid GI, and its deferred backend draws without
+MSAA. See [the webgpu engine](webgpu.md). The rest of this guide describes the Vulkan engines.
 
 Select the backend through the facade in a user system's initialization hook,
 or after `Engine::init()` and before the first `Engine::step()`:
