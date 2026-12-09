@@ -48,15 +48,31 @@ export namespace vve::complex {
 		auto setImageSource(ImageLoader load, ImageView view)						-> void;
 		[[nodiscard]] auto loadImage(const std::filesystem::path &path)		-> std::expected<GuiImageHandle, Error>;
 		[[nodiscard]] auto imageId(GuiImageHandle image) const					-> std::uint64_t;
+		[[nodiscard]] auto loadFont(std::filesystem::path file, float pixelHeight, std::string glyphs) -> std::expected<GuiFontHandle, Error>;
+		auto drawText(GuiFontHandle font, std::string_view text, Vec2 baseline, float pixelHeight, LinearColor colour, Scalar opacity) -> void;
+		auto fillPolygon(std::span<const Vec2> corners, LinearColor colour, Scalar opacity) -> void;
+		auto drawLines(std::span<const Vec2> points, float width, LinearColor colour, Scalar opacity) -> void;
 
 	private:
 		auto registerImages()																-> void;
+		/// @brief One registered font: its file, size and glyph list, the ranges Dear ImGui reads while it bakes, and the baked font.
+		struct Font {
+			std::filesystem::path file{};	///< Font file on disk.
+			float pixels{};					///< Height it is baked at.
+			std::string glyphs{};			///< UTF-8 characters to bake besides Latin.
+			ImVector<ImWchar> ranges{};		///< Glyph ranges; must outlive the atlas build.
+			ImFont *baked{nullptr};			///< Null until the context bakes the atlas.
+		};
+		auto bakeFonts()																		-> void;
+		[[nodiscard]] static auto packed(LinearColor colour, Scalar opacity)		-> ImU32;
+		[[nodiscard]] static auto corners(std::span<const Vec2> points)				-> std::vector<ImVec2>;
 
 		ImageLoader loadImage_{};											///< Loads a HUD image into a renderer texture slot.
 		ImageView imageView_{};												///< Looks up an uploaded slot's sampler and view.
 		std::map<GuiImageHandle, std::pair<std::uint32_t, VkDescriptorSet>> images_{}; ///< Texture slot and ImGui descriptor, null until registered.
 		std::function<void()> frameCallback_{};						///< User frame callback stored for the future GUI backend.
 		std::function<void()> fontSetup_{}; ///< User font atlas setup, invoked once per new context before upload.
+		std::map<GuiFontHandle, Font> fonts_{};						///< Fonts registered with loadFont, baked with every new context.
 		ImGuiContext *context_{nullptr};									///< Owned Dear ImGui context for this GUI system.
 		bool sdlBackendReady_{false};										///< SDL backend lifecycle state.
 		bool vulkanBackendReady_{false};								///< Vulkan backend lifecycle state.
@@ -97,6 +113,7 @@ export namespace vve::complex {
 			}
 			// The atlas exists, but neither NewFrame nor GPU font upload has run.
 			if (fontSetup_) { fontSetup_(); }
+			bakeFonts();
 		}
 	}
 
@@ -253,6 +270,71 @@ export namespace vve::complex {
 				image.second = ImGui_ImplVulkan_AddTexture(view->first, view->second, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 			}
 		}
+	}
+
+	/// @brief Registers one font file while no context exists; the atlas of a running GUI cannot grow.
+	inline auto GuiSystem::loadFont(std::filesystem::path file, float pixelHeight, std::string glyphs) -> std::expected<GuiFontHandle, Error> {
+		if (context_) { return std::unexpected(Error::already_initialized); }
+		if (!(pixelHeight > 0.0F)) { return std::unexpected(Error::invalid_argument); }
+		if (std::error_code ignored; !std::filesystem::is_regular_file(file, ignored)) { return std::unexpected(Error::io_error); }
+		const auto handle = makeCounterHandle<GuiFontHandle>();
+		fonts_.emplace(handle, Font{std::move(file), pixelHeight, std::move(glyphs)});
+		return handle;
+	}
+
+	/// @brief Adds every registered font to the new atlas, after the user font setup and behind a default font.
+	inline auto GuiSystem::bakeFonts() -> void {
+		ImFontAtlas *atlas = ImGui::GetIO().Fonts;
+		if (!fonts_.empty() && atlas->Fonts.empty()) { atlas->AddFontDefault(); } // The first font is the GUI default; registered fonts must not replace it.
+		for (auto &font : fonts_ | std::views::values) {
+			ImFontGlyphRangesBuilder builder;
+			builder.AddRanges(atlas->GetGlyphRangesDefault());
+			builder.AddText(font.glyphs.c_str());
+			font.ranges.clear();
+			builder.BuildRanges(&font.ranges);
+			const auto name = font.file.u8string();
+			font.baked = atlas->AddFontFromFileTTF(reinterpret_cast<const char *>(name.c_str()), font.pixels, nullptr, font.ranges.Data);
+		}
+	}
+
+	/// @brief Encodes a linear colour and an opacity as the authored sRGB value Dear ImGui draws with.
+	inline auto GuiSystem::packed(LinearColor colour, Scalar opacity) -> ImU32 {
+		const auto encode = [](auto value) {
+			const float linear = std::clamp(static_cast<float>(value), 0.0F, 1.0F);
+			return linear <= 0.0031308F ? linear * 12.92F : 1.055F * std::pow(linear, 1.0F / 2.4F) - 0.055F;
+		};
+		return ImGui::ColorConvertFloat4ToU32(ImVec4(encode(colour.value.x), encode(colour.value.y), encode(colour.value.z), std::clamp(static_cast<float>(opacity), 0.0F, 1.0F)));
+	}
+
+	/// @brief Converts facade points in window pixels to Dear ImGui points.
+	inline auto GuiSystem::corners(std::span<const Vec2> points) -> std::vector<ImVec2> {
+		std::vector<ImVec2> out;
+		out.reserve(points.size());
+		for (const auto &point : points) { out.emplace_back(static_cast<float>(point.x), static_cast<float>(point.y)); }
+		return out;
+	}
+
+	/// @brief Draws one text line on the background list, its baseline at the given point; needs a running frame.
+	inline auto GuiSystem::drawText(GuiFontHandle font, std::string_view text, Vec2 baseline, float pixelHeight, LinearColor colour, Scalar opacity) -> void {
+		const auto found = fonts_.find(font);
+		if (!context_ || found == fonts_.end() || !found->second.baked || !(pixelHeight > 0.0F)) { return; }
+		ImFont *face = found->second.baked;
+		const float top = static_cast<float>(baseline.y) - face->Ascent * pixelHeight / face->FontSize; // Dear ImGui places text by its top edge.
+		ImGui::GetBackgroundDrawList()->AddText(face, pixelHeight, ImVec2(static_cast<float>(baseline.x), top), packed(colour, opacity), text.data(), text.data() + text.size());
+	}
+
+	/// @brief Fills one simple polygon on the background list; fewer than three corners draw nothing.
+	inline auto GuiSystem::fillPolygon(std::span<const Vec2> points, LinearColor colour, Scalar opacity) -> void {
+		if (!context_ || points.size() < 3U) { return; }
+		const auto path = corners(points);
+		ImGui::GetBackgroundDrawList()->AddConcavePolyFilled(path.data(), static_cast<int>(path.size()), packed(colour, opacity));
+	}
+
+	/// @brief Strokes one open line strip on the background list; fewer than two points draw nothing.
+	inline auto GuiSystem::drawLines(std::span<const Vec2> points, float width, LinearColor colour, Scalar opacity) -> void {
+		if (!context_ || points.size() < 2U) { return; }
+		const auto path = corners(points);
+		ImGui::GetBackgroundDrawList()->AddPolyline(path.data(), static_cast<int>(path.size()), packed(colour, opacity), ImDrawFlags_None, width);
 	}
 
 } // namespace vve::complex

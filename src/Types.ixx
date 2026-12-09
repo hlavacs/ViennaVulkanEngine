@@ -51,6 +51,7 @@ export namespace vve {
 	struct CameraHandleTag {};											///< Camera descriptor handle tag.
 	struct SceneNodeHandleTag {};										///< World scene tree node handle tag.
 	struct GuiImageHandleTag {};										///< HUD image handle tag.
+	struct GuiFontHandleTag {};										///< GUI font handle tag.
 
 	using SceneHandle	= TypedHandle<SceneHandleTag>;		///< Scene descriptor handle.
 	using WindowHandle	= TypedHandle<WindowHandleTag>;		///< Runtime window handle.
@@ -63,6 +64,7 @@ export namespace vve {
 	using CameraHandle	= TypedHandle<CameraHandleTag>;		///< Camera descriptor handle.
 	using SceneNodeHandle = TypedHandle<SceneNodeHandleTag>;	///< World scene tree node handle.
 	using GuiImageHandle = TypedHandle<GuiImageHandleTag>;		///< HUD image loaded with GuiSystem::loadImage.
+	using GuiFontHandle = TypedHandle<GuiFontHandleTag>;		///< Font file registered with GuiSystem::loadFont.
 
 	/// @brief Strong wrapper for world or local position values.
 	struct Position {
