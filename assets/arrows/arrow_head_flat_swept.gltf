@@ -1,0 +1,107 @@
+{
+ "asset": {
+  "version": "2.0",
+  "generator": "VVE assets/arrows/make_arrow_heads.py"
+ },
+ "scene": 0,
+ "scenes": [
+  {
+   "name": "ArrowHeadFlatSwept",
+   "nodes": [
+    0
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "name": "ArrowHead",
+   "mesh": 0
+  }
+ ],
+ "meshes": [
+  {
+   "name": "ArrowHeadFlatSweptMesh",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 0,
+      "NORMAL": 1
+     },
+     "indices": 2,
+     "material": 0
+    }
+   ]
+  }
+ ],
+ "materials": [
+  {
+   "name": "ArrowHead",
+   "pbrMetallicRoughness": {
+    "baseColorFactor": [
+     0.9,
+     0.45,
+     0.12,
+     1.0
+    ],
+    "metallicFactor": 0.0,
+    "roughnessFactor": 0.6
+   }
+  }
+ ],
+ "buffers": [
+  {
+   "uri": "data:application/octet-stream;base64,AAAAAAAAgD8K1yM9AAAAAAAAAAAK1yM9zczMPgAAgL4K1yM9AAAAAAAAgD8K1yO9zczMPgAAgL4K1yO9AAAAAAAAAAAK1yO9AAAAAAAAgD8K1yM9zczMvgAAgL4K1yM9AAAAAAAAAAAK1yM9AAAAAAAAgD8K1yO9AAAAAAAAAAAK1yO9zczMvgAAgL4K1yO9AAAAAAAAgD8K1yM9zczMPgAAgL4K1yM9zczMPgAAgL4K1yO9AAAAAAAAgD8K1yM9zczMPgAAgL4K1yO9AAAAAAAAgD8K1yO9zczMPgAAgL4K1yM9AAAAAAAAAAAK1yM9AAAAAAAAAAAK1yO9zczMPgAAgL4K1yM9AAAAAAAAAAAK1yO9zczMPgAAgL4K1yO9AAAAAAAAAAAK1yM9zczMvgAAgL4K1yM9zczMvgAAgL4K1yO9AAAAAAAAAAAK1yM9zczMvgAAgL4K1yO9AAAAAAAAAAAK1yO9zczMvgAAgL4K1yM9AAAAAAAAgD8K1yM9AAAAAAAAgD8K1yO9zczMvgAAgL4K1yM9AAAAAAAAgD8K1yO9zczMvgAAgL4K1yO9AAAAgAAAAIAAAIA/AAAAgAAAAIAAAIA/AAAAgAAAAIAAAIA/AAAAAAAAAAAAAIC/AAAAAAAAAAAAAIC/AAAAAAAAAAAAAIC/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAAAAAAIAAAIC/AAAAAAAAAIAAAIC/AAAAAAAAAIAAAIC/EtJzP5ALnD4AAAAAEtJzP5ALnD4AAAAAEtJzP5ALnD4AAAAAEtJzP5ALnD4AAAAAEtJzP5ALnD4AAAAAEtJzP5ALnD4AAAAAA64Hv2sWWb8AAAAAA64Hv2sWWb8AAAAAA64Hv2sWWb8AAAAAA64Hv2sWWb8AAACAA64Hv2sWWb8AAACAA64Hv2sWWb8AAACAA64HP2sWWb8AAAAAA64HP2sWWb8AAAAAA64HP2sWWb8AAAAAA64HP2sWWb8AAAAAA64HP2sWWb8AAAAAA64HP2sWWb8AAAAAEtJzv5ALnD4AAAAAEtJzv5ALnD4AAAAAEtJzv5ALnD4AAAAAEtJzv5ALnD4AAAAAEtJzv5ALnD4AAAAAEtJzv5ALnD4AAAAAAAAAAAEAAAACAAAAAwAAAAQAAAAFAAAABgAAAAcAAAAIAAAACQAAAAoAAAALAAAADAAAAA0AAAAOAAAADwAAABAAAAARAAAAEgAAABMAAAAUAAAAFQAAABYAAAAXAAAAGAAAABkAAAAaAAAAGwAAABwAAAAdAAAAHgAAAB8AAAAgAAAAIQAAACIAAAAjAAAA",
+   "byteLength": 1008
+  }
+ ],
+ "bufferViews": [
+  {
+   "buffer": 0,
+   "byteOffset": 0,
+   "byteLength": 432,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 432,
+   "byteLength": 432,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 864,
+   "byteLength": 144,
+   "target": 34963
+  }
+ ],
+ "accessors": [
+  {
+   "bufferView": 0,
+   "componentType": 5126,
+   "count": 36,
+   "type": "VEC3",
+   "min": [
+    -0.4,
+    -0.25,
+    -0.04
+   ],
+   "max": [
+    0.4,
+    1.0,
+    0.04
+   ]
+  },
+  {
+   "bufferView": 1,
+   "componentType": 5126,
+   "count": 36,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 2,
+   "componentType": 5125,
+   "count": 36,
+   "type": "SCALAR"
+  }
+ ]
+}

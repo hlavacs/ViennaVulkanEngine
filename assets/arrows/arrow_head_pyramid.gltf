@@ -1,0 +1,107 @@
+{
+ "asset": {
+  "version": "2.0",
+  "generator": "VVE assets/arrows/make_arrow_heads.py"
+ },
+ "scene": 0,
+ "scenes": [
+  {
+   "name": "ArrowHeadPyramid",
+   "nodes": [
+    0
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "name": "ArrowHead",
+   "mesh": 0
+  }
+ ],
+ "meshes": [
+  {
+   "name": "ArrowHeadPyramidMesh",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 0,
+      "NORMAL": 1
+     },
+     "indices": 2,
+     "material": 0
+    }
+   ]
+  }
+ ],
+ "materials": [
+  {
+   "name": "ArrowHead",
+   "pbrMetallicRoughness": {
+    "baseColorFactor": [
+     0.9,
+     0.45,
+     0.12,
+     1.0
+    ],
+    "metallicFactor": 0.0,
+    "roughnessFactor": 0.6
+   }
+  }
+ ],
+ "buffers": [
+  {
+   "uri": "data:application/octet-stream;base64,mpmZPgAAAACamZk+AAAAAAAAgD8AAAAAmpmZvgAAAACamZk+mpmZvgAAAACamZk+AAAAAAAAgD8AAAAAmpmZvgAAAACamZm+mpmZvgAAAACamZm+AAAAAAAAgD8AAAAAmpmZPgAAAACamZm+mpmZPgAAAACamZm+AAAAAAAAgD8AAAAAmpmZPgAAAACamZk+mpmZPgAAAACamZk+mpmZvgAAAACamZk+mpmZvgAAAACamZm+mpmZPgAAAACamZk+mpmZvgAAAACamZm+mpmZPgAAAACamZm+AAAAAEMfkz4aNHU/AAAAAEMfkz4aNHU/AAAAAEMfkz4aNHU/GjR1v0Mfkz4AAACAGjR1v0Mfkz4AAACAGjR1v0Mfkz4AAACAAAAAgEMfkz4aNHW/AAAAgEMfkz4aNHW/AAAAgEMfkz4aNHW/GjR1P0Mfkz4AAACAGjR1P0Mfkz4AAACAGjR1P0Mfkz4AAACAAAAAgAAAgL8AAAAAAAAAgAAAgL8AAAAAAAAAgAAAgL8AAAAAAAAAAAAAgL8AAACAAAAAAAAAgL8AAACAAAAAAAAAgL8AAACAAAAAAAEAAAACAAAAAwAAAAQAAAAFAAAABgAAAAcAAAAIAAAACQAAAAoAAAALAAAADAAAAA0AAAAOAAAADwAAABAAAAARAAAA",
+   "byteLength": 504
+  }
+ ],
+ "bufferViews": [
+  {
+   "buffer": 0,
+   "byteOffset": 0,
+   "byteLength": 216,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 216,
+   "byteLength": 216,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 432,
+   "byteLength": 72,
+   "target": 34963
+  }
+ ],
+ "accessors": [
+  {
+   "bufferView": 0,
+   "componentType": 5126,
+   "count": 18,
+   "type": "VEC3",
+   "min": [
+    -0.3,
+    0.0,
+    -0.3
+   ],
+   "max": [
+    0.3,
+    1.0,
+    0.3
+   ]
+  },
+  {
+   "bufferView": 1,
+   "componentType": 5126,
+   "count": 18,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 2,
+   "componentType": 5125,
+   "count": 18,
+   "type": "SCALAR"
+  }
+ ]
+}
