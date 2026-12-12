@@ -185,7 +185,7 @@ namespace vve::webgpu {
 	/// @brief Scene geometry pipeline: forward colour, G-buffer or depth-only shadows.
 	GpuRenderPipeline ForwardRenderer::scenePipeline(WGPUShaderModule module, const char *vertex, const char *fragment,
 		std::span<const WGPUTextureFormat> colors, bool depthWrite, bool blended, std::uint32_t samples, WGPUPipelineLayout layout, bool shadow,
-		bool colorWrites) const {
+		bool colorWrites, WGPUFrontFace frontFace, bool doubleSided) const {
 		const std::array attributes{
 			WGPUVertexAttribute{.format = WGPUVertexFormat_Float32x3, .offset = 0U, .shaderLocation = 0U},
 			WGPUVertexAttribute{.format = WGPUVertexFormat_Float32x3, .offset = 12U, .shaderLocation = 1U},
@@ -223,8 +223,8 @@ namespace vve::webgpu {
 		descriptor.vertex.bufferCount = 1U;
 		descriptor.vertex.buffers = &vertices;
 		descriptor.primitive.topology = WGPUPrimitiveTopology_TriangleList;
-		descriptor.primitive.frontFace = WGPUFrontFace_CCW;
-		descriptor.primitive.cullMode = shadow ? WGPUCullMode_None : WGPUCullMode_Back;
+		descriptor.primitive.frontFace = frontFace;
+		descriptor.primitive.cullMode = shadow || doubleSided ? WGPUCullMode_None : WGPUCullMode_Back;
 		descriptor.depthStencil = &depthState;
 		descriptor.multisample.count = samples;
 		descriptor.fragment = fragment == nullptr ? nullptr : &fragmentState;
@@ -289,16 +289,24 @@ namespace vve::webgpu {
 
 		const std::array hdr{hdrFormat};
 		const std::array gbuffer{hdrFormat, hdrFormat, hdrFormat};
-		forwardPipeline_ = scenePipeline(sceneShader_, "vertexMain", "fragmentMain", hdr, true, false, sampleCount(), scenePipelineLayout_);
-		transparentPipeline_ = scenePipeline(sceneShader_, "vertexMain", "fragmentMain", hdr, false, true, sampleCount(), scenePipelineLayout_);
-		transparentDepthPipeline_ = scenePipeline(sceneShader_, "vertexMain", "opaqueDepthMain", hdr, true, false, sampleCount(), scenePipelineLayout_, false, false);
-		gbufferPipeline_ = scenePipeline(sceneShader_, "vertexMain", "gbufferMain", gbuffer, true, false, 1U, scenePipelineLayout_);
+		// Material sidedness and composed model handedness select matching variants in every colour/depth pass.
+		for (const auto variant : std::views::iota(0U, 3U)) {
+			const auto frontFace = variant == 1U ? WGPUFrontFace_CW : WGPUFrontFace_CCW;
+			const bool doubleSided = variant == 2U;
+			forwardPipeline_[variant] = scenePipeline(sceneShader_, "vertexMain", "fragmentMain", hdr, true, false, sampleCount(), scenePipelineLayout_, false, true, frontFace, doubleSided);
+			transparentPipeline_[variant] = scenePipeline(sceneShader_, "vertexMain", "fragmentMain", hdr, false, true, sampleCount(), scenePipelineLayout_, false, true, frontFace, doubleSided);
+			transparentDepthPipeline_[variant] = scenePipeline(sceneShader_, "vertexMain", "opaqueDepthMain", hdr, true, false, sampleCount(), scenePipelineLayout_, false, false, frontFace, doubleSided);
+			gbufferPipeline_[variant] = scenePipeline(sceneShader_, "vertexMain", "gbufferMain", gbuffer, true, false, 1U, scenePipelineLayout_, false, true, frontFace, doubleSided);
+		}
 		shadowPipeline_ = scenePipeline(sceneShader_, "shadowVertexMain", nullptr, {}, true, false, 1U, shadowPipelineLayout_, true);
 		lightingPipeline_ = fullscreenPipeline(deferredShader_, "lightingMain", hdrFormat, deferredPipelineLayout_);
 		for (const auto format : {WGPUTextureFormat_RGBA8Unorm, WGPUTextureFormat_RGBA8UnormSrgb}) {
 			mipPipelines_[format] = fullscreenPipeline(postShader_, "downsampleMain", format, postPipelineLayout_);
 		}
-		if (!forwardPipeline_ || !transparentPipeline_ || !transparentDepthPipeline_ || !gbufferPipeline_ || !shadowPipeline_ || !lightingPipeline_) {
+		for (const auto *variants : {&forwardPipeline_, &transparentPipeline_, &transparentDepthPipeline_, &gbufferPipeline_}) {
+			if (std::ranges::any_of(*variants, [](const auto &pipeline) { return !pipeline; })) { return std::unexpected(Error::platform_error); }
+		}
+		if (!shadowPipeline_ || !lightingPipeline_) {
 			return std::unexpected(Error::platform_error);
 		}
 		return {};
@@ -497,7 +505,10 @@ namespace vve::webgpu {
 		frameBuffer_.reset(); passBuffer_.reset(); objectBuffer_.reset(); materialBuffer_.reset(); outputSettings_.reset();
 		objectCapacity_ = materialCapacity_ = 0U;
 		outputPipelines_.clear(); mipPipelines_.clear();
-		forwardPipeline_.reset(); transparentPipeline_.reset(); transparentDepthPipeline_.reset(); gbufferPipeline_.reset(); lightingPipeline_.reset(); shadowPipeline_.reset();
+		for (auto *variants : {&forwardPipeline_, &transparentPipeline_, &transparentDepthPipeline_, &gbufferPipeline_}) {
+			for (auto &pipeline : *variants) { pipeline.reset(); }
+		}
+		lightingPipeline_.reset(); shadowPipeline_.reset();
 		sceneShader_.reset(); deferredShader_.reset(); postShader_.reset();
 		materialSampler_.reset(); shadowSampler_.reset(); linearClampSampler_.reset();
 		shadowPipelineLayout_.reset(); scenePipelineLayout_.reset(); deferredPipelineLayout_.reset(); postPipelineLayout_.reset();

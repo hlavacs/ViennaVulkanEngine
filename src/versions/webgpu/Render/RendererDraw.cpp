@@ -2,6 +2,7 @@ module;
 #include <SDL3/SDL_video.h>
 #include <webgpu/webgpu.h>
 #include <stb_image_write.h>
+#include "../shaders/webgpu_shared.h"
 
 module VVEngine.WebGPU.Renderer;
 import std;
@@ -109,11 +110,15 @@ namespace vve::webgpu {
 				const auto material = materialSlots_.find(instance.material);
 				if (mesh == meshes_.end() || material == materialSlots_.end()) { continue; }
 				const bool blended = materials_[material->second].emissiveFactor.w == static_cast<Scalar>(AlphaMode::blend);
+				const auto &model = instance.world_transform;
+				// Sprite vertices use camera-facing positive lengths, so model reflection does not reverse their quad.
+				const bool mirrored = !instance.sprite && dot(cross(Vec3{model[0]}, Vec3{model[1]}), Vec3{model[2]}) < zero();
+				const auto culling = materials_[material->second].sidedness == VVE_MATERIAL_DOUBLE_SIDED ? 2U : mirrored ? 1U : 0U;
 				const bool transparent = blended || instance.opacity < one() || instance.sprite;
 				const std::uint32_t flags{(instance.unlit ? objectFlag::unlit : 0U) | (instance.sky ? objectFlag::sky : 0U) |
 					(instance.sprite ? objectFlag::sprite : 0U) | (instance.waves.w != zero() ? objectFlag::water : 0U)};
 				const Vec3 position{instance.world_transform[3][0], instance.world_transform[3][1], instance.world_transform[3][2]};
-				DrawItem item{.worldBounds = instance.sky ? Bounds{} : instance.sprite ? spriteBounds(mesh->second.localBox, instance.world_transform)
+				DrawItem item{.culling = culling, .worldBounds = instance.sky ? Bounds{} : instance.sprite ? spriteBounds(mesh->second.localBox, instance.world_transform)
 						: worldBounds(mesh->second.localBox, instance.world_transform),
 					.castsShadow = instance.casts_shadow && !transparent && !instance.sky, .sky = instance.sky, .transparent = transparent,
 					.distance = lengthSquared(subtract(position, eye))};
@@ -147,13 +152,23 @@ namespace vve::webgpu {
 	void ForwardRenderer::drawItems(WGPURenderPassEncoder pass, std::span<const DrawItem> items, Pass kind, const Mat4 &clip) {
 		const auto planes = frustumPlanes(clip);
 		const GpuMesh *boundMesh{};
+		WGPURenderPipeline boundPipeline{};
 		std::uint32_t boundMaterial{std::numeric_limits<std::uint32_t>::max()};
 		const auto skipped = [&](const DrawItem &item) {
 			const bool opaque = !item.sky && !item.transparent;
 			return (kind == Pass::shadow && !item.castsShadow) || (kind == Pass::gbuffer && !opaque) ||
 				(kind == Pass::forward_transparent && opaque) || !intersectsFrustum(item.worldBounds, planes);
 		};
-		const auto draw = [&](const DrawItem &item) {
+		const auto draw = [&](const DrawItem &item, bool depthOnly = false) {
+			if (kind != Pass::shadow) {
+				const auto &variants = depthOnly ? transparentDepthPipeline_ : item.transparent ? transparentPipeline_
+					: kind == Pass::gbuffer ? gbufferPipeline_ : forwardPipeline_;
+				const WGPURenderPipeline pipeline = variants[item.culling];
+				if (boundPipeline != pipeline) {
+					wgpuRenderPassEncoderSetPipeline(pass, pipeline);
+					boundPipeline = pipeline;
+				}
+			}
 			if (kind != Pass::shadow && boundMaterial != item.material) {
 				wgpuRenderPassEncoderSetBindGroup(pass, 2U, materialGroups_[item.material], 0U, nullptr);
 				boundMaterial = item.material;
@@ -171,9 +186,7 @@ namespace vve::webgpu {
 			if (kind != Pass::shadow && item.transparent && !blending) {
 				// Opaque texels of blended surfaces write depth first, so sorting whole objects by their origins
 				// cannot let a translucent surface cover what lies in front of it.
-				wgpuRenderPassEncoderSetPipeline(pass, transparentDepthPipeline_);
-				for (const auto &blended : items) { if (blended.transparent && !skipped(blended)) { draw(blended); } }
-				wgpuRenderPassEncoderSetPipeline(pass, transparentPipeline_);
+				for (const auto &blended : items) { if (blended.transparent && !skipped(blended)) { draw(blended, true); } }
 				blending = true;
 			}
 			draw(item);
@@ -273,7 +286,6 @@ namespace vve::webgpu {
 				const std::array colors{colorAttachment(target.gbuffer[0].view, WGPUColor{}), colorAttachment(target.gbuffer[1].view, WGPUColor{}),
 					colorAttachment(target.gbuffer[2].view, WGPUColor{})};
 				auto pass = beginPass(encoder, colors, target.depth.view);
-				wgpuRenderPassEncoderSetPipeline(pass, gbufferPipeline_);
 				bindScene(pass);
 				drawItems(pass, items, Pass::gbuffer, viewProjection);
 				wgpuRenderPassEncoderEnd(pass);
@@ -290,7 +302,6 @@ namespace vve::webgpu {
 			{ // Sky and transparent surfaces over the lit image, tested against the G-buffer depth.
 				const std::array colors{colorAttachment(target.hdr.view, std::nullopt)};
 				auto pass = beginPass(encoder, colors, target.depth.view, false, false);
-				wgpuRenderPassEncoderSetPipeline(pass, forwardPipeline_);
 				bindScene(pass);
 				drawItems(pass, items, Pass::forward_transparent, viewProjection);
 				wgpuRenderPassEncoderEnd(pass);
@@ -299,7 +310,6 @@ namespace vve::webgpu {
 			const bool multisampled = sampleCount() > 1U;
 			const std::array colors{multisampled ? colorAttachment(target.msaa.view, background, target.hdr.view) : colorAttachment(target.hdr.view, background)};
 			auto pass = beginPass(encoder, colors, multisampled ? target.msaaDepth.view : target.depth.view, true, false);
-			wgpuRenderPassEncoderSetPipeline(pass, forwardPipeline_);
 			bindScene(pass);
 			drawItems(pass, items, Pass::forward_opaque, viewProjection);
 			wgpuRenderPassEncoderEnd(pass);

@@ -125,6 +125,23 @@ vve_web_example(racer "assets/racer@/assets/racer")
 add_subdirectory(island_delivery)
 vve_web_example(island_delivery "${VVE_ISLAND_ASSET_DIR}@/assets/island_delivery")
 
+# Facade visibility checks cover material sidedness, reflected instances and opaque texels in BLEND meshes.
+if(BUILD_TESTING AND VVE_ENGINE_IMPLEMENTATION_NAMESPACE STREQUAL "webgpu")
+    add_executable(WebGpuCullingTests common/WebGpuCullingTests.cpp)
+    target_link_libraries(WebGpuCullingTests PRIVATE ViennaVulkanEngine::ViennaVulkanEngine)
+    target_compile_definitions(WebGpuCullingTests PRIVATE VVE_CULLING_TMP_DIR="${CMAKE_CURRENT_BINARY_DIR}/verify/culling")
+    vve_set_output_dirs(WebGpuCullingTests)
+    if(EMSCRIPTEN)
+        vve_web_example(WebGpuCullingTests)
+    else()
+      foreach(backend forward deferred)
+        add_test(NAME WebGpuCulling-${backend} COMMAND WebGpuCullingTests ${backend})
+        set_tests_properties(WebGpuCulling-${backend} PROPERTIES LABELS "gpu;webgpu;culling"
+            ENVIRONMENT "SDL_AUDIO_DRIVER=dummy" TIMEOUT 120)
+      endforeach()
+    endif()
+endif()
+
 # The post-processing example configures vvppl, which needs a Vulkan engine.
 if(VVE_ENGINE_IMPLEMENTATION_NAMESPACE STREQUAL "webgpu")
     return()

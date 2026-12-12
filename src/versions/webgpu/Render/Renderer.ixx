@@ -248,6 +248,7 @@ export namespace vve::webgpu {
 			const GpuMesh *mesh{};
 			std::uint32_t object{};     ///< Index into this frame's GpuObject buffer, passed as the first instance.
 			std::uint32_t material{};   ///< Dense material slot, selecting its texture bind group.
+			std::uint32_t culling{};    ///< Pipeline variant: CCW, mirrored CW, or double-sided.
 			Bounds worldBounds{};       ///< World AABB; invalid bounds are never culled.
 			bool castsShadow{}, sky{}, transparent{};
 			Scalar distance{};          ///< Squared camera distance; transparent items draw far to near.
@@ -264,7 +265,7 @@ export namespace vve::webgpu {
 		[[nodiscard]] GpuImage uploadTexture(const RenderTexture &texture);
 		[[nodiscard]] GpuRenderPipeline scenePipeline(WGPUShaderModule module, const char *vertex, const char *fragment,
 			std::span<const WGPUTextureFormat> colors, bool depthWrite, bool blended, std::uint32_t samples, WGPUPipelineLayout layout, bool shadow = false,
-			bool colorWrites = true) const;
+			bool colorWrites = true, WGPUFrontFace frontFace = WGPUFrontFace_CCW, bool doubleSided = false) const;
 		[[nodiscard]] GpuRenderPipeline fullscreenPipeline(WGPUShaderModule module, const char *fragment, WGPUTextureFormat format, WGPUPipelineLayout layout) const;
 		[[nodiscard]] GpuBindGroup postGroup(WGPUTextureView source) const;
 		void drawItems(WGPURenderPassEncoder pass, std::span<const DrawItem> items, Pass kind, const Mat4 &clip);
@@ -295,7 +296,8 @@ export namespace vve::webgpu {
 		// Shared GPU state.
 		GpuBindGroupLayout sceneLayout_{}, lightingLayout_{}, materialLayout_{}, deferredLayout_{}, postLayout_{};
 		GpuPipelineLayout shadowPipelineLayout_{}, scenePipelineLayout_{}, deferredPipelineLayout_{}, postPipelineLayout_{};
-		GpuRenderPipeline forwardPipeline_{}, transparentPipeline_{}, transparentDepthPipeline_{}, gbufferPipeline_{}, lightingPipeline_{}, shadowPipeline_{};
+		std::array<GpuRenderPipeline, 3> forwardPipeline_{}, transparentPipeline_{}, transparentDepthPipeline_{}, gbufferPipeline_{}; ///< CCW, CW and double-sided scene variants.
+		GpuRenderPipeline lightingPipeline_{}, shadowPipeline_{};
 		std::map<WGPUTextureFormat, std::array<GpuRenderPipeline, 2>> outputPipelines_{}; ///< Output and copy pipelines per surface format.
 		std::map<WGPUTextureFormat, GpuRenderPipeline> mipPipelines_{};
 		GpuShaderModule sceneShader_{}, deferredShader_{}, postShader_{};

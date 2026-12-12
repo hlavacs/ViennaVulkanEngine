@@ -25,6 +25,12 @@ mapping, Dear ImGui with HUD images, PNG and linear captures, and the shadow-dep
 blended (glTF `BLEND`) surfaces first write depth where their texels are opaque and then blend far to near, so a large
 translucent surface such as Sea Keep's sea cannot cover nearer geometry.
 
+Imported materials retain their single- or double-sided setting in forward, G-buffer and transparent passes. A
+reflected world transform selects clockwise front faces, while ordinary geometry uses counter-clockwise front faces.
+The transparent depth pre-pass uses the same culling as its colour pass. Native `WebGpuCulling-forward` and
+`WebGpuCulling-deferred` tests cover imported and procedural geometry and overlapping opaque texels in a BLEND mesh.
+With `BUILD_TESTING=ON`, browser builds also provide `WebGpuCullingTests.html`, which accepts `?renderer=deferred`.
+
 Requests that need features the webgpu engine does not have yet return `Error::unsupported_feature`: the `hybrid_gi`
 backend, SMAA, tessellated terrain (`addTerrain`) and Vulkan native draws (`setNativeDraw`). A vvppl post-processing
 setup is accepted and ignored, because vvppl records Vulkan commands; Island Air therefore uses the built-in tone
