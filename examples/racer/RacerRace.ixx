@@ -32,6 +32,8 @@ struct Options {
 	bool menu{};								///< Stay in the main menu (bounded menu capture).
 	bool timeTrial{};							///< Bounded runs start a time trial instead of a race.
 	int camera{};									///< Starting camera view: 0 chase, 1 hood, 2 top.
+	std::size_t course{}; ///< Selected circuit, zero-based in courses().
+	Weather weather{Weather::clear}; ///< Sky, precipitation and road adhesion.
 	std::filesystem::path output{};		///< Capture of the last bounded frame.
 	std::filesystem::path verify{};		///< Verification file of a bounded run.
 };
@@ -77,8 +79,29 @@ struct RaceSystem {
 	/// @brief Keeps the ECS; bounded runs go straight into a race, others start in the menu.
 	template <typename TWorld> std::expected<void, vve::Error> init(TWorld &world) {
 		ecs = &world.template get<vve::ECS>();
+		track = Track::build(courses()[options.course].control);
+		params.surfaceGrip = weatherGrip(options.weather);
 		startPending = options.frames > 0 && !options.menu;
 		return {};
+	}
+
+	/// @brief Changes the menu's circuit and discards ghost laps recorded on another road.
+	void selectCourse(std::size_t selected) {
+		if (selected == options.course || selected >= courses().size()) { return; }
+		options.course = selected;
+		track = Track::build(courses()[selected].control);
+		for (const auto entity : ecs->view<RaceCar>()) { (void)ecs->erase(entity); }
+		ghost = {}; recording = {}; phase = Phase::menu; paused = false;
+		++generation;
+	}
+
+	/// @brief Weather changes restart an active race so lap times and ghosts always use comparable conditions.
+	void selectWeather(Weather selected) {
+		if (selected == options.weather) { return; }
+		options.weather = selected;
+		params.surfaceGrip = weatherGrip(selected);
+		ghost = {}; recording = {};
+		if (phase != Phase::menu) { start(mode); }
 	}
 
 	/// @brief Replaces all cars with a new grid and starts the countdown.
@@ -95,6 +118,7 @@ struct RaceSystem {
 		raceTime = 0.0F;
 		accumulator = 0.0F;
 		paused = false;
+		minClearance = std::numeric_limits<float>::max(); maxOverlap = 0.0F;
 		recording.frames.clear();
 		++generation;
 	}
@@ -125,7 +149,9 @@ struct RaceSystem {
 		if (input.wasKeyPressed(vve::key('r')) && !options.autopilot) {
 			auto &player = cars.front().vehicle;
 			const auto place = track.at(track.locate(player.position).distance);
-			player = {.position = place.position, .heading = std::atan2(place.tangent.y, place.tangent.x)};
+			const auto halfLength=player.halfLength, halfWidth=player.halfWidth;
+			player = {.position = place.position, .heading = std::atan2(place.tangent.y, place.tangent.x),
+				.halfLength=halfLength,.halfWidth=halfWidth};
 		}
 		accumulator += frameTime;
 		std::vector<racer::Controls> controls(cars.size());

@@ -45,6 +45,18 @@ int main(int argc, char **argv) {
 		options.timeTrial = options.timeTrial || argument == "--time-trial";
 	}
 	const auto camera = option(argc, argv, "--camera", "chase").string();
+	const auto selected = racer::courseIndex(option(argc,argv,"--track","ring").string());
+	const auto weather = option(argc,argv,"--weather","clear").string();
+	const auto weatherIndex = std::ranges::find(racer::weatherNames,weather);
+	if (!selected || weatherIndex == racer::weatherNames.end()) {
+		std::cerr << "[racer] invalid --track or --weather; tracks:";
+		for (const auto &course : racer::courses()) { std::cerr << ' ' << course.id; }
+		std::cerr << "; weather: clear overcast rain storm snow\n"; return 1;
+	}
+	options.course = *selected;
+	options.weather = static_cast<racer::Weather>(weatherIndex-racer::weatherNames.begin());
+	std::println("[racer] engine={} track={} weather={}",vve::engineImplementationNamespaceName,
+		racer::courses()[options.course].id,racer::weatherNames[static_cast<std::size_t>(options.weather)]);
 	options.camera = camera == "hood" ? 1 : camera == "top" ? 2 : 0;
 	const auto verifyDir = std::filesystem::path{argc > 0 ? argv[0] : "."}.parent_path().parent_path() / "verify";
 	options.output = option(argc, argv, "--output", verifyDir / "racer.png");
@@ -115,7 +127,7 @@ int main(int argc, char **argv) {
 		// Look down from 4 m, below the checkpoint gate bars, so only the car can be in the way.
 		render.setCamera(vve::Camera::lookAt(vve::Position{.value = vve::math::add(target, vve::Vec3{0.0F, 4.0F, 0.01F})}, vve::Position{.value = target}));
 		const auto ray = render.screenRay(view.window, vve::Vec2{0.5F, 0.5F});
-		const auto hit = ray ? render.raycast(ray->first, ray->second, 100.0F) : std::nullopt;
+		const auto hit = ray ? view.pickCar(render,ray->first,ray->second,100.0F) : std::nullopt;
 		// On autopilot the ghost drives exactly the player's line, so its equal box may be the one hit.
 		pickedPlayer = hit && (std::ranges::contains(view.rigs.begin()->second.parts, hit->object) ||
 			std::ranges::contains(view.ghostRig.parts, hit->object));
@@ -141,12 +153,15 @@ int main(int argc, char **argv) {
 	const bool drove = options.menu || moving == view.cars.size();
 	// A time trial must have recorded its first lap as the ghost.
 	const bool ghostReady = !options.timeTrial || (!race.ghost.empty() && view.ghostRig.instance.valid());
-	const bool pass = insideWalls && drove && pickedPlayer && ghostReady && (options.menu || steerError < 0.01F) && view.sceneryCount > 300U &&
-		view.countryPieces > 20U && view.spectators > 150U;
+	const bool sceneryReady = view.sceneryCount > (racer::courses()[options.course].landscape == racer::Landscape::desert ? 150U : 300U);
+	const bool pass = insideWalls && drove && pickedPlayer && ghostReady && (options.menu || steerError < 0.01F) && sceneryReady &&
+		view.countryPieces > 20U && view.spectators > 150U && render.validationErrorCount()==0;
 	verify << std::format("cars,{}\nmoving_cars,{}\nmin_wall_clearance,{:.3f}\nmax_car_overlap,{:.3f}\npicked_player,{}\nsmoke_active,{}\nghost_frames,{}\nbest_lap,{:.3f}\nsteer,{:.4f}\nfront_wheel_error,{:.5f}\nscenery,{}\ncountryside,{}\nspectators,{}\nresult,{}\n",
 		view.cars.size(), moving, race.minClearance, race.maxOverlap, pickedPlayer, view.smoke.active(), race.ghost.frames.size(),
 		view.cars.empty() ? 0.0F : view.cars.front().progress.bestLap, steerAngle, steerError, view.sceneryCount, view.countryPieces, view.spectators,
 		pass ? "PASS" : "FAIL");
+	verify << std::format("track,{}\nweather,{}\nroad_grip,{}\nprecipitation_batches,{}\nvalidation_errors,{}\n",racer::courses()[options.course].id,
+		racer::weatherNames[static_cast<std::size_t>(options.weather)],race.params.surfaceGrip,view.precipitation.size(),render.validationErrorCount());
 	std::println("[racer] frames={} cars={} moving={} min_wall_clearance={:.3f} max_car_overlap={:.3f} picked_player={} {}", options.frames,
 		view.cars.size(), moving, race.minClearance, race.maxOverlap, pickedPlayer, pass ? "PASS" : "FAIL");
 	return pass ? 0 : 10;

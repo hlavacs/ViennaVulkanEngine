@@ -112,6 +112,7 @@ struct SoundSystem {
 		};
 		// A new race gets one engine per car, and the race signals start again.
 		if (generation != race.generation) {
+			const auto crowd=grandstandCentre(race.track); crowdSpot={crowd.x,1.F,crowd.y};
 			for (const auto voice : engines) { (void)audio->stop(voice); }
 			engines.clear();
 			for (std::size_t i{}; i < cars.size(); ++i) { engines.push_back(loop(sounds.engine)); }

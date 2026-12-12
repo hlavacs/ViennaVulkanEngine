@@ -107,7 +107,10 @@ export namespace racer {
 		float maxReverse{8.0F};			///< Reverse speed limit (m/s).
 		float rolling{0.3F};				///< Rolling resistance (m/s^2).
 		float drag{0.0035F};				///< Air drag factor (1/m): deceleration = drag * speed^2.
-		float grip{9.0F};					///< Largest sideways deceleration the tyres give (m/s^2).
+		float grip{14.0F};					///< Dry tyre acceleration budget shared by cornering and braking (m/s^2).
+		float surfaceGrip{1.0F}; ///< Weather adhesion multiplier, also used by the AI.
+		float frontStiffness{26.0F}, rearStiffness{30.0F}; ///< Axle lateral acceleration per radian of tyre slip.
+		float yawInertia{1.7F}; ///< Moment of inertia divided by car mass (m^2).
 		float handbrakeGrip{0.3F};		///< Grip factor while the handbrake is pulled; the car slides.
 		float grassGrip{0.6F};			///< Grip factor on grass.
 		float grassRolling{8.0F};		///< Rolling factor on grass.
@@ -127,6 +130,7 @@ export namespace racer {
 		Vec2f position{};		///< Centre in the ground plane.
 		Vec2f velocity{};		///< Velocity in the ground plane.
 		float heading{};		///< Driving direction angle.
+		float yawRate{}; ///< Angular velocity; tyre forces turn the body progressively.
 		float steer{};			///< Current front-wheel angle.
 		float wheelAngle{};	///< Accumulated wheel rotation for the visuals.
 		float slip{};			///< Sideways speed after the tyres acted; large while drifting.
@@ -256,44 +260,66 @@ namespace racer {
 		return result;
 	}
 
-	/// @brief Integrates one fixed step: steering, engine and brakes, kinematic turning, then limited tyre grip.
+	/// @brief Integrates axle slip forces and yaw inertia, sharing tyre adhesion between acceleration and cornering.
 	void stepVehicle(Vehicle &car, const Controls &controls, const VehicleParams &params, float dt) {
-		const float grass = car.offTrack ? 1.0F : 0.0F;
-		const Vec2f forward = headingVector(car.heading);
-		const Vec2f right = rightOf(forward);
-		float speed = dot(car.velocity, forward);
-		const float sideways = dot(car.velocity, right);
-		// Steering: rate-limited towards a target that shrinks with speed.
-		const float limit = params.maxSteer / (1.0F + std::abs(speed) / params.steerFalloff);
-		const float target = std::clamp(controls.steer, -1.0F, 1.0F) * limit;
-		car.steer += std::clamp(target - car.steer, -params.steerRate * dt, params.steerRate * dt);
-		// Engine and brakes; the brake pedal reverses once the car has stopped.
-		float push{};
+		if (!(dt > 0.0F) || !std::isfinite(dt)) { return; }
+		// Identical small integration intervals keep steering and braking stable at different display frame rates.
+		const int steps = std::max(1, static_cast<int>(std::ceil(dt * 240.0F)));
+		const float h = dt / static_cast<float>(steps);
 		const float throttle = std::clamp(controls.throttle, 0.0F, 1.0F), brake = std::clamp(controls.brake, 0.0F, 1.0F);
-		push += speed < -0.5F ? throttle * params.brake : throttle * params.engine;
-		if (speed > 0.5F) { push -= brake * params.brake; }
-		else if (speed > -params.maxReverse) { push -= brake * params.reverse; }
-		car.braking = brake > 0.0F && speed > 0.5F;
-		if (controls.handbrake) { push -= (speed > 0.0F ? 1.0F : -1.0F) * 6.0F; }
-		speed += push * dt;
-		// Resistance never reverses the motion on its own.
-		const float rolling = params.rolling * (1.0F + grass * (params.grassRolling - 1.0F));
-		const float drag = params.drag * (1.0F + grass * (params.grassDrag - 1.0F));
-		const float resistance = (rolling + drag * speed * speed) * dt;
-		speed = std::abs(speed) <= resistance ? 0.0F : speed - std::copysign(resistance, speed);
-		// Turning follows the front wheels; the old sideways speed remains and the tyres remove what their grip allows.
-		car.heading += speed / params.wheelBase * std::tan(car.steer) * dt;
-		const Vec2f velocity = forward * speed + right * sideways;
-		const Vec2f newForward = headingVector(car.heading);
-		const Vec2f newRight = rightOf(newForward);
-		const float grip = params.grip * (controls.handbrake ? params.handbrakeGrip : 1.0F) * (1.0F + grass * (params.grassGrip - 1.0F));
-		float slide = dot(velocity, newRight);
-		slide -= std::clamp(slide, -grip * dt, grip * dt);
-		const float newSpeed = dot(velocity, newForward);
-		car.velocity = newForward * newSpeed + newRight * slide;
-		car.position = car.position + car.velocity * dt;
-		car.slip = std::abs(slide);
-		car.wheelAngle += newSpeed * dt / params.wheelRadius;
+		const float grip = params.grip * params.surfaceGrip * (car.offTrack ? params.grassGrip : 1.0F);
+		const float axle = params.wheelBase * 0.5F;
+		for (int step{}; step < steps; ++step) {
+			const auto forward = headingVector(car.heading), right = rightOf(forward);
+			const float speed = dot(car.velocity, forward), sideways = dot(car.velocity, right);
+			const float limit = params.maxSteer / (1.0F + std::abs(speed) / params.steerFalloff);
+			const float target = std::clamp(controls.steer, -1.0F, 1.0F) * limit;
+			const float rate = params.steerRate * (std::abs(controls.steer) < 0.01F ? 1.5F : 1.0F);
+			car.steer += std::clamp(target-car.steer, -rate*h, rate*h);
+			// The opposite pedal first brakes to rest; only a subsequent interval engages the other direction.
+			float push = throttle * (speed < -0.5F ? params.brake : params.engine)
+				- brake * (speed > 0.5F ? params.brake : params.reverse);
+			car.braking = (brake > 0.0F || controls.handbrake) && speed > 0.5F;
+			if (controls.handbrake && std::abs(speed) > 0.01F) { push -= std::copysign(6.0F, speed); }
+			push = std::clamp(push, -grip, grip);
+			const float lateralBudget = grip;
+			const float reference = std::max(std::abs(speed), 2.0F);
+			const float direction = speed < 0.0F ? -1.0F : 1.0F;
+			const float frontSlip = std::atan2(sideways+axle*car.yawRate, reference)-car.steer*direction;
+			const float rearSlip = std::atan2(sideways-axle*car.yawRate, reference);
+			float frontForce = std::clamp(-params.frontStiffness*frontSlip, -0.5F*lateralBudget, 0.5F*lateralBudget);
+			const float rearBudget = 0.5F*lateralBudget * (controls.handbrake ? params.handbrakeGrip : 1.0F);
+			float rearForce = std::clamp(-params.rearStiffness*rearSlip, -rearBudget, rearBudget);
+			const float dynamic = std::clamp((std::abs(speed)-2.0F)/4.0F, 0.0F, 1.0F);
+			// Share the budget rather than giving the accelerator priority over steering on snow.
+			const float longitudinal=push-frontForce*std::sin(car.steer)*dynamic;
+			const float lateral=(frontForce*std::cos(car.steer)+rearForce)*dynamic;
+			const float requested=std::sqrt(longitudinal*longitudinal+lateral*lateral);
+			const float traction=requested > grip && requested > 0.F ? grip/requested : 1.F;
+			push*=traction; frontForce*=traction; rearForce*=traction;
+			const float yawLimit=grip/std::max(std::abs(speed),.1F);
+			const float yawTarget=std::clamp(speed/params.wheelBase*std::tan(car.steer),-yawLimit,yawLimit);
+			const float yawDynamic = car.yawRate + axle*(frontForce*std::cos(car.steer)-rearForce)/params.yawInertia*h;
+			const float yawSlow = car.yawRate + (yawTarget-car.yawRate)*(1.0F-std::exp(-14.0F*h));
+			car.yawRate = std::lerp(yawSlow, yawDynamic, dynamic);
+			if (length(car.velocity) < 0.02F) { car.yawRate = 0.0F; }
+			float nextSpeed = speed + (push-frontForce*std::sin(car.steer)*dynamic)*h;
+			if (brake > 0.0F && speed > 0.5F) { nextSpeed = std::max(0.0F, nextSpeed); }
+			if (throttle > 0.0F && speed < -0.5F) { nextSpeed = std::min(0.0F, nextSpeed); }
+			const float rolling = params.rolling*(car.offTrack ? params.grassRolling : 1.0F);
+			const float drag = params.drag*(car.offTrack ? params.grassDrag : 1.0F);
+			const float resistance = (rolling+drag*nextSpeed*nextSpeed)*h;
+			nextSpeed = std::copysign(std::max(0.0F, std::abs(nextSpeed)-resistance), nextSpeed);
+			nextSpeed = std::max(-params.maxReverse, nextSpeed);
+			car.heading += car.yawRate*h;
+			const auto newForward = headingVector(car.heading), newRight = rightOf(newForward);
+			const auto dynamicVelocity = forward*nextSpeed + right*(sideways+(frontForce*std::cos(car.steer)+rearForce)*h);
+			const auto slowVelocity = newForward*nextSpeed + newRight*(sideways*std::exp(-12.0F*h));
+			car.velocity = slowVelocity*(1.0F-dynamic) + dynamicVelocity*dynamic;
+			car.position = car.position + car.velocity*h;
+			car.slip = std::abs(dot(car.velocity, newRight));
+			car.wheelAngle += dot(car.velocity, newForward)*h/params.wheelRadius;
+		}
 		car.impact = 0.0F;
 	}
 

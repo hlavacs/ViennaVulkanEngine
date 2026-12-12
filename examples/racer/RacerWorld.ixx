@@ -36,7 +36,10 @@ export namespace racer {
 
 	[[nodiscard]] Vec2f grandstandCentre(const Track &track);
 	[[nodiscard]] auto buildCountryside(vve::RenderSystem &render, vve::AssetSystem &assets, const Track &track,
-		const std::filesystem::path &root) -> std::expected<Countryside, vve::Error>;
+		const std::filesystem::path &root, bool original = true) -> std::expected<Countryside, vve::Error>;
+	[[nodiscard]] auto buildLandscape(vve::RenderSystem &render, vve::AssetSystem &assets, const Track &track,
+		const std::filesystem::path &root, Landscape landscape, std::span<const Box2> reserved,
+		std::vector<vve::RenderObjectHandle> &decorations) -> std::expected<std::size_t,vve::Error>;
 
 } // namespace racer
 
@@ -218,13 +221,14 @@ namespace racer {
 		vve::MeshDescriptor &of(vve::Vec3 color, bool shadows = true) { return of(Look{.color = color}, shadows); }
 
 		/// @brief Adds every non-empty mesh to the scene and counts it; texture coordinates go from metres to repeats.
-		auto addTo(vve::RenderSystem &render, std::size_t &pieces) -> std::expected<void, vve::Error> {
+		auto addTo(vve::RenderSystem &render, std::size_t &pieces, std::vector<vve::RenderObjectHandle> *objects = nullptr) -> std::expected<void, vve::Error> {
 			for (auto &part : parts_) {
 				if (part.mesh.indices.empty()) { continue; }
 				for (auto &uv : part.mesh.uvs) { uv = vve::Vec2{uv.x / part.look.tile, uv.y / part.look.tile}; }
 				const auto object = render.addMesh(std::move(part.mesh));
 				if (!object) { return std::unexpected(object.error()); }
 				if (!part.shadows) { (void)render.setObjectCastsShadow(*object, false); }
+				if (objects != nullptr) { objects->push_back(*object); }
 				++pieces;
 			}
 			parts_.clear();
@@ -468,7 +472,7 @@ namespace racer {
 	Vec2f grandstandCentre(const Track &track) { return frameAt(track, -6.0F).point(0.0F, -19.0F); }
 
 	/// @brief Builds the countryside; see the file comment for the parts and the README for the map.
-	auto buildCountryside(vve::RenderSystem &render, vve::AssetSystem &assets, const Track &track, const std::filesystem::path &root)
+	auto buildCountryside(vve::RenderSystem &render, vve::AssetSystem &assets, const Track &track, const std::filesystem::path &root, bool original)
 		-> std::expected<Countryside, vve::Error> {
 		Countryside result{};
 		MeshBatch batch{root / "assets/racer/textures"};
@@ -585,6 +589,13 @@ namespace racer {
 			kit.place(file, world(paddock.point(along, lateral), ground), paddock.yaw() + angle, 2.2F);
 		}
 		result.reserved.push_back({.centre = paddock.point(0.0F, 31.5F), .axis = paddock.along, .halfLength = 27.0F, .halfWidth = 17.0F});
+		// Other layouts keep the shared start facilities; their landmarks are placed from the new track's bounds.
+		if (!original) {
+			if (kit.failure) { return std::unexpected(*kit.failure); }
+			if (const auto added=batch.addTo(render,result.pieces); !added) { return std::unexpected(added.error()); }
+			result.pieces += kit.placed; result.missing = kit.missing;
+			return result;
+		}
 
 		// A small town east of the circuit: a lit street of nine tiles, houses on both sides and a fountain square.
 		const std::array houses{"city/models/building-small-a.glb", "city/models/building-small-b.glb", "city/models/building-small-c.glb",
@@ -685,6 +696,97 @@ namespace racer {
 		result.pieces += kit.placed;
 		result.missing = kit.missing;
 		return result;
+	}
+
+	/// @brief Track-aware horizons and landmarks: forest hills, coastal water, red mesas, alpine peaks, villages and docks.
+	auto buildLandscape(vve::RenderSystem &render, vve::AssetSystem &assets, const Track &track,
+		const std::filesystem::path &root, Landscape landscape, std::span<const Box2> reserved,
+		std::vector<vve::RenderObjectHandle> &decorations)
+		-> std::expected<std::size_t,vve::Error> {
+		MeshBatch batch{root/"assets/racer/textures"};
+		Kit kit{.render=render,.assets=assets,.folder=root/"assets/racer/kenney"};
+		float extent{};
+		for (const auto &sample : track.samples()) { extent=std::max(extent,length(sample.position)); }
+		std::size_t pieces{};
+		const bool desert=landscape == Landscape::desert, alpine=landscape == Landscape::alpine;
+		// A distant ring gives the course a horizon; every peak lies well outside the driveable ribbon.
+		for (int index{}; index<18; ++index) {
+			const float angle=static_cast<float>(index)*2.F*std::numbers::pi_v<float>/18.F;
+			const float radius=extent+155.F+20.F*std::sin(index*1.7F);
+			const Vec2f spot{radius*std::cos(angle),radius*std::sin(angle)};
+			const float height=(alpine ? 90.F : desert ? 38.F : 28.F)+18.F*(1.F+std::sin(index*2.3F));
+			const vve::Vec3 color=desert ? vve::Vec3{.48F,.22F,.10F} : alpine ? vve::Vec3{.33F,.38F,.42F} : vve::Vec3{.16F,.29F,.15F};
+			cone(batch.of(color),world(spot,ground),38.F+(index%3)*9.F,height,7);
+			if (alpine) { cone(batch.of({.92F,.95F,1.F}),world(spot,ground+height*.68F),16.F,height*.33F,7); }
+			if (desert) { cylinder(batch.of({.56F,.30F,.15F}),world(spot,ground),world(spot,ground+height*.55F),24.F,8); }
+		}
+		const auto freePlot=[&](Vec2f p,float margin) {
+			if (std::abs(track.locate(p).lateral)<Track::wallOffset+margin) { return false; }
+			return std::ranges::none_of(reserved,[&](const Box2 &box) {
+				const auto offset=p-box.centre;
+				return std::abs(dot(offset,box.axis))<box.halfLength+margin && std::abs(dot(offset,rightOf(box.axis)))<box.halfWidth+margin;
+			});
+		};
+		// Route boards and lamps make corner entries legible from the chase camera.
+		for (float distance=25.F; distance<track.length(); distance+=35.F) {
+			const auto frame=frameAt(track,distance);
+			const auto sample=track.at(distance);
+			const float side=sample.curvature>=0 ? -1.F : 1.F;
+			const auto spot=frame.point(0,side*(Track::wallOffset+2.7F));
+			if (!freePlot(spot,1.2F)) { continue; }
+			cylinder(batch.of({.12F,.15F,.18F}),world(spot,ground),world(spot,3.F),.07F,6);
+			box(batch.of({.95F,.65F,.04F}),world(spot,1.8F),frame.yaw(),.12F,1.F,.75F);
+			box(batch.of({.10F,.12F,.15F}),world(frame.point(0,side*(Track::wallOffset+2.55F)),2.F),frame.yaw(),.14F,.55F,.32F);
+		}
+		if (landscape == Landscape::coast || landscape == Landscape::harbor) {
+			const auto sea=render.addOcean(vve::OceanDescriptor{.half_extent={190,520},.wave_height=.12F,
+				.position={.value={extent+270.F,-.04F,0}},.columns=24,.rows=48});
+			if (!sea) { return std::unexpected(sea.error()); }
+			decorations.push_back(*sea);
+			++pieces;
+			for (int index{}; index<5; ++index) {
+				const Vec2f spot{extent+92.F, -110.F+index*48.F};
+				if (landscape == Landscape::coast) {
+					cylinder(batch.of({.90F,.89F,.78F}),world(spot),world(spot,18.F),2.6F,12);
+					cylinder(batch.of({.78F,.12F,.08F}),world(spot,8.F),world(spot,11.F),2.65F,12);
+					cone(batch.of({.18F,.24F,.29F}),world(spot,18.F),3.2F,3.F,12);
+				} else {
+					box(batch.of({.12F,.17F,.21F}),world(spot,ground),0,13,16,5);
+					box(batch.of({.90F,.58F,.08F}),world(spot+Vec2f{8,0},5.F),0,.5F,.5F,19.F);
+					box(batch.of({.90F,.58F,.08F}),world(spot+Vec2f{8,0},23.F),0,14.F,.6F,1.F);
+					for (int stack{}; stack<5; ++stack) {
+						const auto color=stack%2 ? vve::Vec3{.16F,.32F,.46F} : vve::Vec3{.65F,.19F,.11F};
+						box(batch.of(color),world(spot+Vec2f{-15.F,stack*5.F},ground),0,5.F,2.F,3.F);
+					}
+				}
+			}
+		}
+		// Landmarks beside safe plots vary with the theme, while all collision walls remain on the same road geometry.
+		for (int index{}; index<36; ++index) {
+			const auto frame=frameAt(track,track.length()*static_cast<float>(index)/36.F);
+			const auto spot=frame.point(0,(index%2 ? 1.F : -1.F)*(28.F+12.F*(index%3)));
+			if (!freePlot(spot,10.F)) { continue; }
+			if (desert) {
+				cylinder(batch.of({.19F,.32F,.12F}),world(spot),world(spot,4.F),.27F,8);
+				for (const float side : {-1.F,1.F}) {
+					const auto arm=spot+Vec2f{side*1.F,0};
+					cylinder(batch.of({.19F,.32F,.12F}),world(spot,2.F),world(arm,2.F),.18F,8);
+					cylinder(batch.of({.19F,.32F,.12F}),world(arm,2.F),world(arm,3.2F),.18F,8);
+				}
+			} else if (landscape == Landscape::countryside || landscape == Landscape::harbor) {
+				kit.place(index%2 ? "city/models/building-small-a.glb" : "city/models/building-small-c.glb",world(spot,ground),frame.yaw(),7.F);
+				if (landscape == Landscape::countryside) {
+					const auto plot=area(spot+Vec2f{10,0},5,8);
+					if (freePlot(plot.centre,12.F)) { patch(batch.of({.40F,.46F,.14F},false),plot,-.06F,5.F); fenceAround(batch,plot,0); }
+				}
+			} else if (alpine) {
+				building(batch,world(spot,ground),frame.yaw(),4.F,3.F,3.F,2.4F,
+					Look{.color={.55F,.38F,.23F},.texture="weathered_planks.jpg"},Look{.color={.32F,.15F,.1F}},2);
+			}
+		}
+		if (kit.failure) { return std::unexpected(*kit.failure); }
+		if (const auto added=batch.addTo(render,pieces,&decorations); !added) { return std::unexpected(added.error()); }
+		return pieces+kit.placed;
 	}
 
 } // namespace racer

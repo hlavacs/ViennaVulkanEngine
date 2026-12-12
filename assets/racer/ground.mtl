@@ -1,6 +1,5 @@
-# Ring Racer ground: Poly Haven "leafy_grass" (CC0) with its normal map, tinted greener, tiled by the UVs of ground.obj.
+# Ring Racer ground: one continuous landscape colour map, without a repeated relief pattern.
 newmtl ground
-Kd 0.50 0.82 0.45
+Kd 1.0 1.0 1.0
 Ks 0.0 0.0 0.0
-map_Kd textures/leafy_grass.jpg
-map_Kn textures/leafy_grass_normal.jpg
+map_Kd textures/terrain_grass.jpg

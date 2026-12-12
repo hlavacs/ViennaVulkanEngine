@@ -13,6 +13,7 @@ import Racer.Race;
 import Racer.Scene;
 import Racer.World;
 import Racer.Sound;
+import Racer.Weather;
 
 export namespace racer {
 
@@ -42,6 +43,11 @@ struct ViewSystem {
 	vve::GuiSystem *gui{};					///< Engine-owned GUI, for the logo id.
 	vve::WindowSystem *windows{};			///< Engine-owned windows, for mouse capture and fullscreen.
 	bool mouseCaptured{};						///< Current capture state.
+	std::size_t builtCourse{std::numeric_limits<std::size_t>::max()}; ///< Static scene currently loaded.
+	Weather builtWeather{Weather::clear}; ///< Ground and precipitation currently loaded.
+	std::vector<vve::RenderObjectHandle> precipitation{}; ///< Eight moving batches, no per-drop draw calls.
+	float weatherTime{}; ///< Shared animation clock for clouds, precipitation and storm flashes.
+	std::vector<vve::RenderObjectHandle> decorations{}; ///< Merged backgrounds excluded from car picking, whose API tests bounds.
 
 	/// @brief Builds the countryside, circuit and scenery, loads the cars, smoke and logo, and installs the HUD.
 	template <typename TWorld> std::expected<void, vve::Error> init(TWorld &world) {
@@ -54,31 +60,41 @@ struct ViewSystem {
 		windows = &world.template get<vve::WindowSystem>();
 		window = windows->findWindow("main").value().handle();
 		sound = &world.template get<racer::SoundSystem>();
-		const auto countryside = racer::buildCountryside(render, assets, race.track, root);
-		if (!countryside) { return std::unexpected(countryside.error()); }
-		countryPieces = countryside->pieces;
-		spectators = countryside->spectators;
-		if (!countryside->figures) {
-			std::cerr << "[racer] assets/racer/crowd is missing; box people fill the grandstand (see examples/racer/README.md)\n";
-		}
-		if (countryside->missing > 0U) {
-			std::cerr << "[racer] " << countryside->missing << " Kenney kit models are missing in assets/racer/kenney (see examples/racer/README.md)\n";
-		}
-		if (const auto result = racer::buildCircuit(render, assets, race.track, root, countryside->startArch); !result) { return result; }
-		const auto scenery = racer::addScenery(render, assets, race.track, root, 11U, countryside->reserved);
-		if (!scenery) { return std::unexpected(scenery.error()); }
-		sceneryCount = *scenery;
 		for (const auto *file : carFiles) {
 			const auto loaded = racer::loadCarModel(assets, root / "assets/racer/cars" / file, race.params.wheelBase);
 			if (!loaded) { return std::unexpected(loaded.error()); }
 			models.push_back(*loaded);
 			race.carSizes.emplace_back(loaded->halfLength(), loaded->halfWidth());
 		}
-		if (const auto result = smoke.create(render, root / "assets/racer/smoke.tga", 40U); !result) { return result; }
+		if (const auto result = rebuildScene(render,assets,race); !result) { return result; }
 		const auto image = gui->loadImage(root / "assets/racer/logo.tga");
 		if (!image) { return std::unexpected(image.error()); }
 		logo = *image;
 		gui->draw([this, &race] { drawHud(race); });
+		return {};
+	}
+
+	/// @brief Rebuilds the selected road and its surroundings; cached asset scenes and GUI resources remain reusable.
+	std::expected<void,vve::Error> rebuildScene(vve::RenderSystem &render, vve::AssetSystem &assets, RaceSystem &race) {
+		render.clearScene(); rigs.clear(); ghostRig={}; smoke={}; sky.clear(); decorations.clear(); builtGeneration=-1;
+		const auto landscape=courses()[race.options.course].landscape;
+		const auto country=buildCountryside(render,assets,race.track,root,race.options.course==0);
+		if (!country) { return std::unexpected(country.error()); }
+		countryPieces=country->pieces; spectators=country->spectators;
+		if (const auto road=buildCircuit(render,assets,race.track,root,country->startArch,landscape,race.options.weather); !road) { return road; }
+		const auto regional=buildLandscape(render,assets,race.track,root,landscape,country->reserved,decorations);
+		if (!regional) { return std::unexpected(regional.error()); }
+		countryPieces+=*regional;
+		const auto scenery=addScenery(render,assets,race.track,root,11U+static_cast<std::uint32_t>(race.options.course),country->reserved,landscape);
+		if (!scenery) { return std::unexpected(scenery.error()); }
+		sceneryCount=*scenery;
+		if (const auto created=smoke.create(render,root/"assets/racer/smoke.tga",40U); !created) { return created; }
+		const auto rain=makePrecipitation(render,race.options.weather);
+		if (!rain) { return std::unexpected(rain.error()); }
+		precipitation=*rain;
+		builtCourse=race.options.course; builtWeather=race.options.weather;
+		std::println("[racer] scene track={} weather={} scenery={} countryside={} spectators={} precipitation_batches={}",
+			courses()[builtCourse].id,weatherNames[static_cast<std::size_t>(builtWeather)],sceneryCount,countryPieces,spectators,precipitation.size());
 		return {};
 	}
 
@@ -89,6 +105,10 @@ struct ViewSystem {
 		auto &ecs = world.template get<vve::ECS>();
 		const auto input = windows->input();
 		const float dt = race.options.frames > 0 ? 1.0F / 60.0F : std::clamp(static_cast<float>(frame.delta_time.seconds), 0.0F, 0.05F);
+		if (builtCourse != race.options.course || builtWeather != race.options.weather) {
+			if (const auto rebuilt=rebuildScene(render,world.template get<vve::AssetSystem>(),race); !rebuilt) { return rebuilt; }
+		}
+		weatherTime += dt;
 		// A new race: replace every car rig and the ghost.
 		if (builtGeneration != race.generation) {
 			for (const auto &[entity, rig] : rigs) { (void)render.removeSceneInstance(rig.instance); }
@@ -114,6 +134,7 @@ struct ViewSystem {
 		if (race.phase != Phase::menu) {
 			if (input.wasKeyPressed(vve::key('c'))) { view = static_cast<View>((static_cast<int>(view) + 1) % 3); }
 			if (input.wasKeyPressed(vve::key('n'))) { night = !night; }
+			if (input.wasKeyPressed(vve::key('v'))) { race.selectWeather(static_cast<Weather>((static_cast<int>(race.options.weather)+1)%weatherNames.size())); }
 			if (input.wasKeyPressed(vve::key('p'))) { photo = !photo; race.paused = photo; picked.clear(); }
 		}
 		if (input.wasKeyPressed(vve::Key::f11) && windows->setFullscreen(window, !fullscreen)) { fullscreen = !fullscreen; }
@@ -139,7 +160,10 @@ struct ViewSystem {
 			if (show) { racer::placeCar(render, models.front(), ghostRig, race.ghost.at(race.raceTime - cars.front().progress.lapStart)); }
 		}
 		if (const auto lit = updateLights(render); !lit) { return lit; }
+		// Decorative particle batches have broad bounds; leave them out of photo-mode car picking.
+		for (const auto batch : precipitation) { (void)render.setObjectVisible(batch,!photo); }
 		updateCamera(render, input, dt);
+		animatePrecipitation(render,precipitation,race.options.weather,eye,weatherTime);
 		sound->listener = eye;
 		sound->night = night;
 		return {};
@@ -151,17 +175,25 @@ struct ViewSystem {
 	/// @brief Day: the sky photo and its sun with shadows. Night: the night sky with dark clouds and the moon where the sun
 	/// was (make_night_sky.py), a dim moonlight, and two headlights on every car.
 	std::expected<void, vve::Error> updateLights(vve::RenderSystem &render) {
-		if (const std::string wanted = night ? "assets/racer/night_sky.jpg" : "assets/racer/sky.jpg"; sky != wanted) {
-			if (const auto result = render.setSkybox(root / wanted); !result) { return result; }
-			sky = wanted;
+		const auto weather=builtWeather;
+		const auto weatherIndex=static_cast<std::size_t>(weather);
+		if (const auto wanted=std::format("{}-{}",weatherIndex,night); sky != wanted) {
+			if (const auto result=render.setSkybox(root/(night ? "assets/racer/night_sky.jpg" : "assets/racer/sky.jpg")); !result) { return result; }
+			if (const auto result=render.setSky(weatherSky(weather,night)); !result) { return result; }
+			constexpr std::array density{.0006F,.0015F,.004F,.008F,.007F};
+			if (const auto fog=render.setAtmosphere(vve::AtmosphereSettings{.color={.value=night ? vve::Vec3{.015F,.025F,.045F} : vve::Vec3{.58F,.66F,.73F}},
+				.density=density[weatherIndex],.height_falloff=.015F}); !fog) { return fog; }
+			sky=wanted;
 		}
+		if (const auto clock=render.setAnimationTime(vve::AnimationTime{.seconds=weatherTime}); !clock) { return clock; }
+		const bool flash=weather == Weather::storm && std::fmod(weatherTime+7.F,13.F)<.12F;
 		render.clearLights();
 		render.setBackgroundColor(vve::LinearColor{.value = night ? vve::Vec3{0.01F, 0.015F, 0.04F} : vve::Vec3{0.45F, 0.68F, 0.95F}});
 		render.setDirectionalLight(vve::Direction{.value = sunDirection},
 			vve::LinearColor{.value = night ? vve::Vec3{0.5F, 0.6F, 0.9F} : vve::Vec3{1.0F, 0.95F, 0.85F}},
-			vve::LightIntensity{.value = night ? 0.08F : 1.3F},
-			vve::LinearColor{.value = night ? vve::Vec3{0.02F, 0.02F, 0.03F} : vve::Vec3{0.3F, 0.32F, 0.38F}});
-		if (!night) { return {}; }
+			vve::LightIntensity{.value = flash ? 3.F : night ? .08F : weather == Weather::storm ? .38F : weather == Weather::clear ? 1.3F : .8F},
+			vve::LinearColor{.value = flash ? vve::Vec3{.65F,.72F,.85F} : night ? vve::Vec3{.02F,.02F,.03F} : vve::Vec3{.24F,.27F,.32F}});
+		if (!night && weather != Weather::rain && weather != Weather::storm) { return {}; }
 		// Two spot lights per car: four cars use eight of the renderer's ten shadowed spot lights.
 		for (std::size_t slot{}; slot < cars.size(); ++slot) {
 			const auto &car = cars[slot].vehicle;
@@ -186,7 +218,7 @@ struct ViewSystem {
 		const auto &car = cars.front().vehicle;
 		const auto forward = racer::headingVector(car.heading);
 		const auto target = racer::world(car.position, 1.0F);
-		const vve::ClipPlanes clip{.near_plane = view == View::top ? 1.0F : 0.2F, .far_plane = 400.0F};
+		const vve::ClipPlanes clip{.near_plane = view == View::top ? 1.0F : 0.2F, .far_plane = 900.0F};
 		if (photo) {
 			// Hold the right button to orbit; the wheel zooms; a left click picks a car under the mouse.
 			const bool orbiting = input.isKeyDown(vve::Key::mouse_right);
@@ -228,9 +260,20 @@ struct ViewSystem {
 	}
 
 	/// @brief Names the car under a window point, using the camera ray against the cars' boxes.
+	[[nodiscard]] std::optional<vve::RaycastHit> pickCar(vve::RenderSystem &render, vve::Position origin, vve::Direction direction, float distance) const {
+		// Bounds of merged mountains/particles span empty space, so they are not valid interactive pick targets.
+		for (const auto object : decorations) { (void)render.setObjectVisible(object,false); }
+		for (const auto object : precipitation) { (void)render.setObjectVisible(object,false); }
+		const auto hit=render.raycast(origin,direction,distance);
+		for (const auto object : decorations) { (void)render.setObjectVisible(object,true); }
+		for (const auto object : precipitation) { (void)render.setObjectVisible(object,!photo); }
+		return hit;
+	}
+
+	/// @brief Describes the selected car, keeping broad decorative bounds out of the query.
 	std::string pick(vve::RenderSystem &render, vve::Vec2 point) const {
 		const auto ray = render.screenRay(window, point);
-		const auto hit = ray ? render.raycast(ray->first, ray->second, 200.0F) : std::nullopt;
+		const auto hit = ray ? pickCar(render,ray->first,ray->second,200.0F) : std::nullopt;
 		if (!hit) { return "nothing"; }
 		std::size_t index{};
 		for (const auto &[entity, rig] : rigs) {
@@ -258,16 +301,23 @@ struct ViewSystem {
 		constexpr auto fixed = ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse;
 		const auto menuWindow = [&](const char *title) {
 			ImGui::SetNextWindowPos(centre, ImGuiCond_Always, ImVec2{0.5F, 0.5F});
+			ImGui::SetNextWindowSizeConstraints(ImVec2{0,0},ImVec2{viewport->Size.x-16,viewport->Size.y-16});
 			return ImGui::Begin(title, nullptr, fixed);
 		};
 		if (race.phase == Phase::menu) {
 			if (menuWindow("Ring Racer")) {
 				if (const auto id = gui->imageId(logo); id != 0U) { ImGui::Image(static_cast<ImTextureID>(id), ImVec2{192, 64}); }
+				if (ImGui::BeginCombo("Circuit",courses()[race.options.course].name.data())) {
+					for (std::size_t index{}; index<courses().size(); ++index) {
+						if (ImGui::Selectable(courses()[index].name.data(),index==race.options.course)) { race.selectCourse(index); }
+					}
+					ImGui::EndCombo();
+				}
 				if (button("Race", ImVec2{192, 0})) { race.start(Mode::race); }
 				if (button("Time trial", ImVec2{192, 0})) { race.start(Mode::timeTrial); }
 				ImGui::SliderInt("Laps", &race.laps, 1, 9);
 				ImGui::SliderInt("Opponents", &race.opponents, 0, 3);
-				drawOptions();
+				drawOptions(race);
 				if (button("Quit", ImVec2{192, 0})) { race.quit = true; }
 			}
 			ImGui::End();
@@ -278,7 +328,7 @@ struct ViewSystem {
 				if (button("Resume", ImVec2{160, 0})) { race.paused = false; }
 				if (button("Restart", ImVec2{160, 0})) { race.start(race.mode); }
 				if (button("Main menu", ImVec2{160, 0})) { race.phase = Phase::menu; race.paused = false; }
-				drawOptions();
+				drawOptions(race);
 				if (button("Quit", ImVec2{160, 0})) { race.quit = true; }
 			}
 			ImGui::End();
@@ -289,6 +339,8 @@ struct ViewSystem {
 		const int position = static_cast<int>(std::ranges::find(order, 0U) - order.begin()) + 1;
 		ImGui::SetNextWindowPos(ImVec2{12, 12}, ImGuiCond_Always);
 		if (ImGui::Begin("Race", nullptr, fixed | ImGuiWindowFlags_NoTitleBar)) {
+			ImGui::TextUnformatted(courses()[race.options.course].name.data());
+			ImGui::Text("%s | grip %.0f%%",weatherNames[static_cast<std::size_t>(race.options.weather)],100.F*race.params.surfaceGrip);
 			ImGui::Text("%.0f km/h", std::abs(player.vehicle.forwardSpeed()) * 3.6F);
 			ImGui::Text("Lap %d / %d", std::clamp(player.progress.completedLaps + 1, 1, race.laps), race.laps);
 			if (race.mode == Mode::race) { ImGui::Text("Position %d / %zu", position, cars.size()); }
@@ -323,7 +375,9 @@ struct ViewSystem {
 	}
 
 	/// @brief Night, music and fullscreen settings shared by both menus.
-	void drawOptions() {
+	void drawOptions(RaceSystem &race) {
+		int selectedWeather=static_cast<int>(race.options.weather);
+		if (ImGui::Combo("Weather",&selectedWeather,weatherNames.data(),static_cast<int>(weatherNames.size()))) { race.selectWeather(static_cast<Weather>(selectedWeather)); }
 		ImGui::Checkbox("Night", &night);
 		if (sound->audio != nullptr) {
 			if (ImGui::Combo("Music", &sound->track, "Dance\0Ophelia\0Never get out\0")) { sound->playMusic(); }
@@ -333,9 +387,16 @@ struct ViewSystem {
 
 	/// @brief Track outline and car dots in the bottom-right corner.
 	void drawMinimap(const RaceSystem &race, const ImGuiViewport *viewport) const {
-		constexpr float size{180.0F}, scale{size / 240.0F};
+		constexpr float size{180.0F};
+		Vec2f low=race.track.samples().front().position, high=low;
+		for (const auto &sample : race.track.samples()) {
+			low={std::min(low.x,sample.position.x),std::min(low.y,sample.position.y)};
+			high={std::max(high.x,sample.position.x),std::max(high.y,sample.position.y)};
+		}
+		const auto centre=(low+high)*.5F;
+		const float scale=(size-24.F)/std::max(high.x-low.x,high.y-low.y);
 		const ImVec2 origin{viewport->Pos.x + viewport->Size.x - size * 0.5F - 12.0F, viewport->Pos.y + viewport->Size.y - size * 0.5F - 12.0F};
-		const auto map = [&](racer::Vec2f p) { return ImVec2{origin.x + p.x * scale, origin.y + p.y * scale}; };
+		const auto map = [&](racer::Vec2f p) { return ImVec2{origin.x + (p.x-centre.x)*scale, origin.y + (p.y-centre.y)*scale}; };
 		auto *draw = ImGui::GetBackgroundDrawList();
 		draw->AddRectFilled(ImVec2{origin.x - size * 0.5F, origin.y - size * 0.5F}, ImVec2{origin.x + size * 0.5F, origin.y + size * 0.5F}, IM_COL32(0, 0, 0, 110), 8.0F);
 		std::vector<ImVec2> outline{};

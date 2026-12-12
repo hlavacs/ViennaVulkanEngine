@@ -4,7 +4,7 @@
  *
  * Functional objects:
  * - world, aboutY, aboutZ, at: conversions from the ground-plane logic to facade transforms.
- * - buildCircuit: normal-mapped grass with a large-scale colour variation layer, photo asphalt, edge lines, concrete kerbs,
+ * - buildCircuit: continuous grass, sand or snow terrain, photo asphalt, edge lines, concrete kerbs,
  *   centre line, start line, concrete barrier walls and transparent checkpoint gates.
  * - addScenery: trees, bushes, grass tufts, flowers and rocks from the Kenney Nature Kit, scattered beside the track and
  *   kept out of the areas the countryside uses.
@@ -41,9 +41,9 @@ export namespace racer {
 	[[nodiscard]] inline float yawOf(float heading) { return std::numbers::pi_v<float> / 2.0F - heading; }
 
 	[[nodiscard]] auto buildCircuit(vve::RenderSystem &render, vve::AssetSystem &assets, const Track &track, const std::filesystem::path &root,
-		bool startArch) -> std::expected<void, vve::Error>;
+		bool startArch, Landscape landscape = Landscape::countryside, Weather weather = Weather::clear) -> std::expected<void, vve::Error>;
 	[[nodiscard]] auto addScenery(vve::RenderSystem &render, vve::AssetSystem &assets, const Track &track, const std::filesystem::path &root,
-		std::uint32_t seed, std::span<const Box2> reserved) -> std::expected<std::size_t, vve::Error>;
+		std::uint32_t seed, std::span<const Box2> reserved, Landscape landscape = Landscape::countryside) -> std::expected<std::size_t, vve::Error>;
 
 	/// @brief A loaded car model: its wheel nodes and the scale that gives it the physics wheel base.
 	struct CarModel {
@@ -159,24 +159,25 @@ namespace racer {
 
 	/// @brief Builds the static circuit; every part is one mesh, so the whole track costs a dozen draw calls. With the
 	/// Kenney finish arch standing over the start line, the yellow start gate is left out (its posts still collide).
-	auto buildCircuit(vve::RenderSystem &render, vve::AssetSystem &assets, const Track &track, const std::filesystem::path &root, bool startArch)
+	auto buildCircuit(vve::RenderSystem &render, vve::AssetSystem &assets, const Track &track, const std::filesystem::path &root, bool startArch,
+		Landscape landscape, Weather weather)
 		-> std::expected<void, vve::Error> {
 		const auto all = [](std::size_t) { return true; };
 		const auto fail = [](const auto &result) { return !result.has_value(); };
-		// The ground (assets/racer/ground.obj) is normal-mapped grass 15 cm below the road, tiled every 4 m (Poly Haven leafy_grass).
+		// One opaque plane sits 15 cm below the road. Its unique terrain map covers the whole ground once.
 		const auto ground = assets.loadScene(root / "assets/racer/ground.obj");
 		if (!ground) { return std::unexpected(ground.error()); }
-		if (const auto placed = render.instantiateScene(*ground); fail(placed)) { return std::unexpected(placed.error()); }
-		// A thin see-through layer of large noise patches hides the repetition of the grass tiles. The renderer sorts
-		// see-through objects by origin, so the origin lies 500 m below: the layer is always blended first, under gates and smoke.
-		constexpr float edge{1200.0F}, lift{500.0F - 0.08F}, repeat{9.0F};
-		vve::MeshDescriptor layer{.positions = {vve::Vec3{-edge, lift, -edge}, vve::Vec3{-edge, lift, edge}, vve::Vec3{edge, lift, edge}, vve::Vec3{edge, lift, -edge}},
-			.indices = {0, 1, 2, 0, 2, 3}, .normals = vve::Vector<vve::Vec3>(4, vve::Vec3{0, 1, 0}),
-			.uvs = {vve::Vec2{0, 0}, vve::Vec2{0, repeat}, vve::Vec2{repeat, repeat}, vve::Vec2{repeat, 0}},
-			.base_color_texture = root / "assets/racer/variation.tga", .transform = at(vve::Vec3{0, -500.0F, 0})};
-		const auto variation = render.addMesh(std::move(layer));
-		if (fail(variation)) { return std::unexpected(variation.error()); }
-		if (const auto result = render.setObjectOpacity(*variation, 0.4F); !result) { return result; }
+		const auto placed = render.instantiateScene(*ground);
+		if (fail(placed)) { return std::unexpected(placed.error()); }
+		constexpr std::array groundColors{vve::Vec3{1,1,1},vve::Vec3{.85F,.95F,.85F},vve::Vec3{.95F,1.F,.92F},
+			vve::Vec3{1,1,1},vve::Vec3{.90F,1.F,.94F},vve::Vec3{.90F,.94F,.90F}};
+		for (const auto object : render.sceneInstanceObjects(*placed).value_or(vve::Vector<vve::RenderObjectHandle>{})) {
+			(void)render.setObjectColor(object,{.value=weather == Weather::snow ? vve::Vec3{1,1,1} : groundColors[static_cast<std::size_t>(landscape)]});
+			if (landscape == Landscape::desert || weather == Weather::snow) {
+				const auto file=weather == Weather::snow ? "terrain_snow.jpg" : "terrain_sand.jpg";
+				if (const auto changed=render.setObjectTexture(object,root/"assets/racer/textures"/file); !changed) { return changed; }
+			}
+		}
 		constexpr float hw = Track::halfWidth, kerb = Track::kerbWidth;
 		const vve::Vec3 red{0.85F, 0.09F, 0.07F}, white{0.9F, 0.9F, 0.9F};
 		const auto textures = root / "assets/racer/textures";
@@ -188,6 +189,9 @@ namespace racer {
 			addBand(render, track, -hw, hw, 0.025F, white, [](std::size_t i) { return i == 0U; }),
 		};
 		for (const auto &band : bands) { if (fail(band)) { return std::unexpected(band.error()); } }
+		const bool wet = weather == Weather::rain || weather == Weather::storm;
+		if (const auto surface=render.setObjectSurface(*bands.front(),vve::SurfaceMaterial{.roughness=wet ? .18F : .88F}); !surface) { return surface; }
+		if (wet) { (void)render.setObjectColor(*bands.front(),{.value={.55F,.60F,.66F}}); }
 		// Kerbs alternate red and white every two samples on both sides.
 		for (const float side : {-1.0F, 1.0F}) {
 			for (const bool even : {true, false}) {
@@ -258,7 +262,7 @@ namespace racer {
 	/// further out, never inside a reserved area; every copy keeps its node tree so one root transform places, turns and
 	/// scales it. Placement uses a fixed seed, so the scenery is the same every run.
 	auto addScenery(vve::RenderSystem &render, vve::AssetSystem &assets, const Track &track, const std::filesystem::path &root,
-		std::uint32_t seed, std::span<const Box2> reserved) -> std::expected<std::size_t, vve::Error> {
+		std::uint32_t seed, std::span<const Box2> reserved, Landscape landscape) -> std::expected<std::size_t, vve::Error> {
 		constexpr std::array kinds{
 			SceneryKind{"tree_oak.glb", 20, 6.0F, 9.0F, 16.0F, 90.0F, true}, SceneryKind{"tree_default.glb", 20, 6.0F, 9.0F, 16.0F, 90.0F, true},
 			SceneryKind{"tree_detailed.glb", 16, 6.0F, 9.0F, 16.0F, 90.0F, true}, SceneryKind{"tree_fat.glb", 14, 6.0F, 8.0F, 16.0F, 90.0F, true},
@@ -293,7 +297,9 @@ namespace racer {
 					colors[node].push_back(natureColor(name ? name->value : std::string{}));
 				}
 			}
-			for (int copy{}; copy < kind.count; ++copy) {
+			const bool tree = std::string_view{kind.file}.starts_with("tree");
+			const float density = landscape == Landscape::desert ? (tree ? .12F : .55F) : landscape == Landscape::forest && tree ? 1.5F : 1.F;
+			for (int copy{}; copy < static_cast<int>(kind.count*density); ++copy) {
 				// Pick a spot beside a random point of the track; reject spots that come too close to another part of it.
 				Vec2f spot{};
 				bool found{};

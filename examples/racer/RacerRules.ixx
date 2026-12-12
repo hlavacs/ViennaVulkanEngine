@@ -10,7 +10,7 @@
  */
 export module Racer.Rules;
 import std;
-export import Racer.Logic;
+export import Racer.Courses;
 
 export namespace racer {
 
@@ -119,18 +119,25 @@ namespace racer {
 		const auto target = track.at(location.distance + lookAhead);
 		const Vec2f aim = target.position + rightOf(target.tangent) * driver.line - car.position;
 		const Vec2f forward = headingVector(car.heading);
-		// Pure pursuit: the front-wheel angle that drives a circle through the aim point.
+		// Pure pursuit, with the extra steering demanded by tyre slip and a small yaw-rate correction.
 		const float alpha = std::atan2(cross(forward, aim), dot(forward, aim));
-		const float wheel = std::atan(2.0F * params.wheelBase * std::sin(alpha) / std::max(length(aim), 1.0F));
+		const float curvature = 2.0F*std::sin(alpha)/std::max(length(aim),1.0F);
+		const float effectiveBase = params.wheelBase + .5F*speed*speed*(1.0F/params.frontStiffness-1.0F/params.rearStiffness);
+		const float wheel = std::atan(effectiveBase*curvature)+.12F*(speed*curvature-car.yawRate);
 		const float limit = params.maxSteer / (1.0F + std::abs(speed) / params.steerFalloff);
 		// The slowest speed any bend ahead allows, given the braking distance to reach it.
-		const float cornering = params.grip * 0.85F * driver.skill;
+		const float cornering = params.grip * params.surfaceGrip * 0.68F * driver.skill;
 		float allowed = std::sqrt(params.engine / params.drag) * driver.skill;
 		for (float ahead = 0.0F; ahead < 90.0F; ahead += 3.0F) {
 			const float bend = std::max(std::abs(track.at(location.distance + ahead).curvature), 1.0e-4F);
-			allowed = std::min(allowed, std::sqrt(cornering / bend + 2.0F * params.brake * 0.55F * ahead));
+			allowed = std::min(allowed, std::sqrt(cornering / bend + 2.0F * std::min(params.brake, params.grip*params.surfaceGrip) * 0.55F * ahead));
 		}
-		return {.throttle = speed < allowed - 0.5F ? 1.0F : 0.0F, .brake = speed > allowed + 1.5F ? 1.0F : 0.0F,
+		// Reserve adhesion for turning instead of asking for full throttle/braking on a wet bend.
+		const float adhesion = params.grip*params.surfaceGrip;
+		const float lateral = std::min(.9F*adhesion,speed*speed*std::abs(curvature));
+		const float reserve = .72F*std::sqrt(std::max(0.0F,adhesion*adhesion-lateral*lateral));
+		const float acceleration = std::clamp((allowed-speed)*1.5F,-reserve,reserve);
+		return {.throttle = std::clamp(acceleration/params.engine,0.0F,1.0F), .brake = std::clamp(-acceleration/params.brake,0.0F,1.0F),
 			.steer = std::clamp(wheel / limit, -1.0F, 1.0F)};
 	}
 
