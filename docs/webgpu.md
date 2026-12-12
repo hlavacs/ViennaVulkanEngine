@@ -21,7 +21,9 @@ Windows, input, assets, audio, the scene graph and the GUI are shared with the o
 forward and the deferred backend, classic and physically based materials with all glTF maps, shadow maps for up to ten
 spot, point and directional lights (four cascades each), the sky panorama, the physical sky with clouds and haze,
 water waves, sprites, transparency, 4x MSAA (forward; the deferred backend draws without it), Khronos PBR Neutral tone
-mapping, Dear ImGui with HUD images, PNG and linear captures, and the shadow-depth diagnostics.
+mapping, Dear ImGui with HUD images, PNG and linear captures, and the shadow-depth diagnostics. As in the Vulkan engines,
+blended (glTF `BLEND`) surfaces first write depth where their texels are opaque and then blend far to near, so a large
+translucent surface such as Sea Keep's sea cannot cover nearer geometry.
 
 Requests that need features the webgpu engine does not have yet return `Error::unsupported_feature`: the `hybrid_gi`
 backend, SMAA, tessellated terrain (`addTerrain`) and Vulkan native draws (`setNativeDraw`). A vvppl post-processing

@@ -9,6 +9,7 @@ module;
 // Build-generated uint32_t arrays are defined only in this translation unit.
 #include "simple_forward_vert_spv.h"
 #include "simple_forward_frag_spv.h"
+#include "simple_forward_opaque_depth_frag_spv.h"
 #include "simple_forward_shadow_vert_spv.h"
 #include "simple_terrain_vert_spv.h"
 #include "simple_terrain_hull_spv.h"
@@ -381,6 +382,7 @@ namespace vve::simple {
 		deferredLayout.reset();
 		graphicsPipeline.cleanup();
 		transparentPipeline.cleanup();
+		transparentDepthPipeline.cleanup();
 		shadowPipeline.cleanup();
 		pipelineLayout.cleanup();
 		VkResult result = descriptorSetLayout.create(device.device, textureCount);
@@ -395,6 +397,13 @@ namespace vve::simple {
 		// The blended variant is part of the same forward setup and is not counted separately.
 		result = transparentPipeline.create(device.device, pipelineLayout.pipelineLayout, vertShaderModule.shaderModule, "vertexMain",
 			fragShaderModule.shaderModule, vertexInput, hdrFormat, depthFormat, textureCount, true, sampleCount());
+		if (result != VK_SUCCESS) { return result; }
+		// Blended surfaces first write depth where they are opaque; the bias keeps that depth just behind their colour pass.
+		result = opaqueDepthShader.create(device.device, simple_forward_opaque_depth_frag_spv);
+		if (result != VK_SUCCESS) { return result; }
+		result = transparentDepthPipeline.create(device.device, pipelineLayout.pipelineLayout, vertShaderModule.shaderModule, "vertexMain",
+			opaqueDepthShader.shaderModule, vertexInput, hdrFormat, depthFormat, textureCount, false, sampleCount(), {}, "opaqueDepthMain",
+			false, false, VK_NULL_HANDLE, VK_NULL_HANDLE, "terrainDomainMain", false, true);
 		if (result != VK_SUCCESS) { return result; }
 		result = shadowPipeline.create(device.device, pipelineLayout.pipelineLayout,
 			shadowShaderModule.shaderModule, "shadowVertexMain", VK_NULL_HANDLE, vertexInput, VK_FORMAT_UNDEFINED, depthFormat, 0U, false, VK_SAMPLE_COUNT_1_BIT);
@@ -863,9 +872,11 @@ namespace vve::simple {
 		lightingVertexShader.cleanup();
 		graphicsPipeline.cleanup();
 		transparentPipeline.cleanup();
+		transparentDepthPipeline.cleanup();
 		shadowPipeline.cleanup();
 		shadowShaderModule.cleanup();
 		fragShaderModule.cleanup();
+		opaqueDepthShader.cleanup();
 		vertShaderModule.cleanup();
 		pipelineLayout.cleanup();
 		descriptorSetLayout.cleanup();

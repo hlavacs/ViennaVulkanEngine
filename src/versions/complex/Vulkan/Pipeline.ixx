@@ -282,7 +282,7 @@ export namespace vve::complex {
 		[[nodiscard]] VkResult create(const VulkanOwnedHandle<vk::raii::Device, VkDevice> &owningDevice, VkPipelineLayout pipelineLayout, VkShaderModule vertexModule, const char *vertexEntry,
 											VkShaderModule fragmentModule, const VulkanVertexInputDescription &vertexInput, VkFormat colorAttachmentFormat, VkFormat depthAttachmentFormat, std::uint32_t textureCapacity = 0U, bool blended = false, VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT,
 			std::span<const VkFormat> colorFormats = {}, const char *fragmentEntry = "fragmentMain", bool fullscreen = false, bool sampleShading = false,
-			VkShaderModule tessControlModule = VK_NULL_HANDLE, VkShaderModule tessEvalModule = VK_NULL_HANDLE, const char *tessEvalEntry = "terrainDomainMain", bool twoSided = false) {
+			VkShaderModule tessControlModule = VK_NULL_HANDLE, VkShaderModule tessEvalModule = VK_NULL_HANDLE, const char *tessEvalEntry = "terrainDomainMain", bool twoSided = false, bool depthPrepass = false) {
 			cleanup();
 			const bool depthOnly{colorAttachmentFormat == VK_FORMAT_UNDEFINED}; // Masked shadows have a fragment stage but no colour.
 			const bool tessellated{tessControlModule != VK_NULL_HANDLE};
@@ -331,9 +331,9 @@ export namespace vve::complex {
 				.polygonMode = VK_POLYGON_MODE_FILL,
 				.cullMode = static_cast<VkCullModeFlags>(depthOnly || fullscreen || tessellated || twoSided ? VK_CULL_MODE_NONE : VK_CULL_MODE_BACK_BIT),	///< Capture preserves both sides of foliage; existing scene pipelines keep their culling policy.
 				.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE,
-				.depthBiasEnable = depthOnly ? VK_TRUE : VK_FALSE,
-				.depthBiasConstantFactor = 1.25F,		///< Constant raster bias suppresses shadow depth quantization acne.
-				.depthBiasSlopeFactor = 1.75F,			///< Slope raster bias protects surfaces viewed obliquely by the light.
+				.depthBiasEnable = depthOnly || depthPrepass ? VK_TRUE : VK_FALSE,
+				.depthBiasConstantFactor = depthPrepass ? 1.0F : 1.25F,	///< Constant raster bias suppresses shadow depth quantization acne.
+				.depthBiasSlopeFactor = depthPrepass ? 1.0F : 1.75F,		///< Slope raster bias protects surfaces viewed obliquely by the light.
 				.lineWidth = 1.0F,
 			};
 			const VkPipelineMultisampleStateCreateInfo multisampling{.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO, .rasterizationSamples = samples,
@@ -346,7 +346,7 @@ export namespace vve::complex {
 				.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE,						///< An opaque background stays opaque.
 				.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
 				.alphaBlendOp = VK_BLEND_OP_ADD,
-				.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
+				.colorWriteMask = depthPrepass ? 0U : VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
 			};
 			const std::array blendAttachments{colorBlendAttachment, colorBlendAttachment, colorBlendAttachment};
 			const auto attachmentCount = depthOnly ? 0U : colorFormats.empty() ? 1U : static_cast<std::uint32_t>(colorFormats.size());

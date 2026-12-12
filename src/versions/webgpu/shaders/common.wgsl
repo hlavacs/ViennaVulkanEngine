@@ -17,6 +17,7 @@ const kWaterFlag: u32 = 8u;
 const kAlphaMask: f32 = 1.0;
 const kAlphaBlend: f32 = 2.0;
 const kAlphaCutoff: f32 = 0.5;
+const kOpaqueAlpha: f32 = 0.99; // Blended texels at least this opaque also write depth.
 const kPi: f32 = 3.14159265358979;
 
 struct FrameUniforms {

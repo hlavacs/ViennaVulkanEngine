@@ -477,6 +477,14 @@ void materialAlphaMask(float coverage)
     const float cutoff = VVE_ALPHA_CUTOFF;
     if (material.emissiveFactor.w == kAlphaMask && coverage < cutoff) discard;
 }
+/// @brief Depth-only pre-pass of blended surfaces: only their fully opaque texels hide what lies behind them.
+[shader("fragment")]
+void opaqueDepthMain(FragmentInput input)
+{
+    const GpuMaterial material = materials[object.materialIndex];
+    const bool blended = material.emissiveFactor.w == kAlphaBlend || (object.flags & kSpriteFlag) != 0;
+    if ((blended ? materialBaseColor(input.texCoord).a : 1.0) * object.opacity < 0.99) discard;
+}
 /// @brief Samples material maps and applies cut-out alpha, normal transforms and animated water for both backends.
 GBufferOutput evaluateSurface(FragmentInput input, out float alpha)
 {

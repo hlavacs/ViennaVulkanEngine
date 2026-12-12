@@ -244,8 +244,8 @@ namespace vve::simple {
 				{gbufferShader.shaderModule, "G-buffer fragment shader"}, {lightingVertexShader.shaderModule, "Deferred lighting vertex shader"},
 				{lightingShader.shaderModule, "Deferred lighting fragment shader"}}};
 			for (const auto &[module, text] : modules) { debugLabels.name(VK_OBJECT_TYPE_SHADER_MODULE, module, text); }
-			const std::array<std::pair<VkPipeline, const char *>, 5U> pipelines{{{graphicsPipeline.pipeline, "Forward opaque pipeline"},
-				{transparentPipeline.pipeline, "Forward transparent pipeline"}, {shadowPipeline.pipeline, "Shadow depth pipeline"},
+			const std::array<std::pair<VkPipeline, const char *>, 6U> pipelines{{{graphicsPipeline.pipeline, "Forward opaque pipeline"},
+				{transparentPipeline.pipeline, "Forward transparent pipeline"}, {transparentDepthPipeline.pipeline, "Transparent depth pre-pass pipeline"}, {shadowPipeline.pipeline, "Shadow depth pipeline"},
 				{gbufferPipeline.pipeline, "G-buffer pipeline"}, {lightingPipeline.pipeline, "Deferred lighting pipeline"}}};
 			for (const auto &[pipeline, text] : pipelines) { debugLabels.name(VK_OBJECT_TYPE_PIPELINE, pipeline, text); }
 		}

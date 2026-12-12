@@ -79,6 +79,9 @@ set(VVE_SIMPLE_SHADER_ENTRIES vertexMain fragmentMain shadowVertexMain gbufferMa
    terrainVertexMain terrainHullMain terrainDomainMain terrainShadowDomainMain)
 set(VVE_SIMPLE_SHADER_STAGES vertex fragment vertex fragment fragment vertex fragment fragment
    vertex hull domain domain)
+list(APPEND VVE_SIMPLE_SHADER_NAMES simple_forward_opaque_depth_frag)
+list(APPEND VVE_SIMPLE_SHADER_ENTRIES opaqueDepthMain)
+list(APPEND VVE_SIMPLE_SHADER_STAGES fragment)
 set(VVE_SIMPLE_SHADER_HEADERS "")
 foreach(NAME ENTRY STAGE IN ZIP_LISTS VVE_SIMPLE_SHADER_NAMES VVE_SIMPLE_SHADER_ENTRIES VVE_SIMPLE_SHADER_STAGES)
    set(HEADER "${VVE_SIMPLE_SHADER_OUTPUT_DIR}/${NAME}_spv.h")

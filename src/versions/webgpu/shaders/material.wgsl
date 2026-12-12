@@ -17,7 +17,7 @@ struct VertexInput {
 }
 
 struct VertexOutput {
-    @builtin(position) position: vec4f,
+    @invariant @builtin(position) position: vec4f, // The depth pre-pass and the blending pass must agree exactly.
     @location(0) worldPos: vec3f,
     @location(1) texCoord: vec2f,
     @location(2) normal: vec3f,
@@ -143,6 +143,13 @@ fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
         return vec4f(panorama * material.baseColorFactor.rgb, 1.0);
     }
     return vec4f(shadeSurface(input.worldPos, evaluated.surface, object.flags & (kUnlitFlag | kWaterFlag)), evaluated.alpha);
+}
+
+/// Depth-only pre-pass of blended surfaces: only their fully opaque texels hide what lies behind them.
+@fragment
+fn opaqueDepthMain(input: VertexOutput) -> @location(0) vec4f {
+    if (evaluateSurface(input).alpha < kOpaqueAlpha) { discard; }
+    return vec4f(0.0);
 }
 
 struct GBufferOutput {

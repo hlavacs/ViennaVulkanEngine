@@ -9,6 +9,7 @@ module;
 // Build-generated uint32_t arrays are defined only in this translation unit.
 #include "complex_forward_vert_spv.h"
 #include "complex_forward_frag_spv.h"
+#include "complex_forward_opaque_depth_frag_spv.h"
 #include "complex_forward_shadow_vert_spv.h"
 #include "complex_forward_gi_frag_spv.h"
 #include "complex_shadow_gi_vert_spv.h"
@@ -396,6 +397,7 @@ namespace vve::complex {
 		deferredLayout.reset();
 		graphicsPipeline.cleanup();
 		transparentPipeline.cleanup();
+		transparentDepthPipeline.cleanup();
 		shadowPipeline.cleanup();
 		pipelineLayout.cleanup();
 		VkResult result = descriptorSetLayout.create(device.device, textureCount);
@@ -412,6 +414,13 @@ namespace vve::complex {
 		// GI transparency needs set 1; create its pipeline after the shared deferred layout below.
 		result = gi ? VK_SUCCESS : transparentPipeline.create(device.device, pipelineLayout.pipelineLayout, vertShaderModule.shaderModule, "vertexMain",
 			fragShaderModule.shaderModule, vertexInput, hdrFormat, depthFormat, textureCount, true, sampleCount());
+		if (result != VK_SUCCESS) { return result; }
+		// Blended surfaces first write depth where they are opaque; the bias keeps that depth just behind their colour pass.
+		result = opaqueDepthShader.create(device.device, complex_forward_opaque_depth_frag_spv);
+		if (result != VK_SUCCESS) { return result; }
+		result = transparentDepthPipeline.create(device.device, pipelineLayout.pipelineLayout, vertShaderModule.shaderModule, "vertexMain",
+			opaqueDepthShader.shaderModule, vertexInput, hdrFormat, depthFormat, textureCount, false, sampleCount(), {}, "opaqueDepthMain",
+			false, false, VK_NULL_HANDLE, VK_NULL_HANDLE, "terrainDomainMain", false, true);
 		if (result != VK_SUCCESS) { return result; }
 		if (gi) {
 			result = giShadowVertex.create(device.device, complex_shadow_gi_vert_spv);
@@ -901,10 +910,12 @@ namespace vve::complex {
 		lightingVertexShader.cleanup();
 		graphicsPipeline.cleanup();
 		transparentPipeline.cleanup();
+		transparentDepthPipeline.cleanup();
 		shadowPipeline.cleanup();
 		shadowShaderModule.cleanup();
 		giShadowVertex.cleanup(); giShadowFragment.cleanup(); giTransparentShader.cleanup();
 		fragShaderModule.cleanup();
+		opaqueDepthShader.cleanup();
 		vertShaderModule.cleanup();
 		pipelineLayout.cleanup();
 		descriptorSetLayout.cleanup();

@@ -148,15 +148,12 @@ namespace vve::webgpu {
 		const auto planes = frustumPlanes(clip);
 		const GpuMesh *boundMesh{};
 		std::uint32_t boundMaterial{std::numeric_limits<std::uint32_t>::max()};
-		bool blending{};
-		for (const auto &item : items) {
+		const auto skipped = [&](const DrawItem &item) {
 			const bool opaque = !item.sky && !item.transparent;
-			if ((kind == Pass::shadow && !item.castsShadow) || (kind == Pass::gbuffer && !opaque) ||
-				(kind == Pass::forward_transparent && opaque) || !intersectsFrustum(item.worldBounds, planes)) { continue; }
-			if (kind != Pass::shadow && item.transparent && !blending) {
-				wgpuRenderPassEncoderSetPipeline(pass, transparentPipeline_);
-				blending = true;
-			}
+			return (kind == Pass::shadow && !item.castsShadow) || (kind == Pass::gbuffer && !opaque) ||
+				(kind == Pass::forward_transparent && opaque) || !intersectsFrustum(item.worldBounds, planes);
+		};
+		const auto draw = [&](const DrawItem &item) {
 			if (kind != Pass::shadow && boundMaterial != item.material) {
 				wgpuRenderPassEncoderSetBindGroup(pass, 2U, materialGroups_[item.material], 0U, nullptr);
 				boundMaterial = item.material;
@@ -167,6 +164,19 @@ namespace vve::webgpu {
 				boundMesh = item.mesh;
 			}
 			wgpuRenderPassEncoderDrawIndexed(pass, item.mesh->indexCount, 1U, 0U, 0, item.object);
+		};
+		bool blending{};
+		for (const auto &item : items) {
+			if (skipped(item)) { continue; }
+			if (kind != Pass::shadow && item.transparent && !blending) {
+				// Opaque texels of blended surfaces write depth first, so sorting whole objects by their origins
+				// cannot let a translucent surface cover what lies in front of it.
+				wgpuRenderPassEncoderSetPipeline(pass, transparentDepthPipeline_);
+				for (const auto &blended : items) { if (blended.transparent && !skipped(blended)) { draw(blended); } }
+				wgpuRenderPassEncoderSetPipeline(pass, transparentPipeline_);
+				blending = true;
+			}
+			draw(item);
 		}
 	}
 

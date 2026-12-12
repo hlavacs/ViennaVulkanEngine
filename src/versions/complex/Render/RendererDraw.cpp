@@ -452,6 +452,19 @@ namespace vve::complex {
 			const VkPipeline terrainPassPipeline = shadowPass ? terrainShadowPipeline.pipeline
 				: scenePass == RecordedPass::gbuffer ? terrainGbufferPipeline.pipeline : scenePass == RecordedPass::probe_capture ? probeTerrainPipeline.pipeline : terrainPipeline.pipeline;
 			bool terrainBound{};
+			const auto recordDraw = [&](const DrawItem &item) {
+				if (boundMesh != item.mesh) {
+					const VkDeviceSize offset{};
+					vkCmdBindVertexBuffers(commandBuffer, 0U, 1U, &item.vertices, &offset);
+					vkCmdBindIndexBuffer(commandBuffer, item.mesh->indexBuffer.buffer, 0U, VK_INDEX_TYPE_UINT32);
+					boundMesh = item.mesh;
+					++lastFrameDrawStats_.vertexBufferBinds;
+				}
+				auto pushConstants = item.object;
+				pushConstants.shadowMatrixIndex = shadowMatrixIndex;
+				vkCmdPushConstants(commandBuffer, pipelineLayout.pipelineLayout, objectPushConstantStages, 0U, sizeof(ObjectPushConstants), &pushConstants);
+				vkCmdDrawIndexed(commandBuffer, item.mesh->indexCount, 1U, 0U, 0, 0U);
+			};
 			// Bound mesh state survives dynamic-rendering boundaries and pipeline changes.
 			for (const auto &item : items) {
 				const bool opaque = !item.sky && !item.transparent;
@@ -473,6 +486,13 @@ namespace vve::complex {
 					terrainBound = item.terrain;
 				}
 				if (!shadowPass && item.transparent && !blending) {
+					// Opaque texels of blended surfaces write depth first, so sorting whole objects by their origins cannot
+					// let a translucent surface cover what lies in front of it. These depth draws are not counted as colour draws.
+					vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, transparentDepthPipeline.pipeline);
+					++lastFrameDrawStats_.pipelineBinds;
+					for (const auto &blended : items) {
+						if (blended.transparent && intersectsFrustum(blended.worldBounds, planes)) { recordDraw(blended); }
+					}
 					vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, transparentPipeline.pipeline);
 					if (backend_ == RendererBackend::hybrid_gi) {
 						// Only shared probe coefficients are sampled here; transparency never samples opaque AO or depth descriptors.
@@ -482,17 +502,7 @@ namespace vve::complex {
 					++lastFrameDrawStats_.pipelineBinds;
 					blending = true;
 				}
-				if (boundMesh != item.mesh) {
-					const VkDeviceSize offset{};
-					vkCmdBindVertexBuffers(commandBuffer, 0U, 1U, &item.vertices, &offset);
-					vkCmdBindIndexBuffer(commandBuffer, item.mesh->indexBuffer.buffer, 0U, VK_INDEX_TYPE_UINT32);
-					boundMesh = item.mesh;
-					++lastFrameDrawStats_.vertexBufferBinds;
-				}
-				auto pushConstants = item.object;
-				pushConstants.shadowMatrixIndex = shadowMatrixIndex;
-				vkCmdPushConstants(commandBuffer, pipelineLayout.pipelineLayout, objectPushConstantStages, 0U, sizeof(ObjectPushConstants), &pushConstants);
-				vkCmdDrawIndexed(commandBuffer, item.mesh->indexCount, 1U, 0U, 0, 0U);
+				recordDraw(item);
 				++(shadowPass ? lastFrameDrawStats_.shadowDraws : lastFrameDrawStats_.forwardDraws);
 			}
 			// The next pass or shadow layer expects its own pipeline, as bound before this call.

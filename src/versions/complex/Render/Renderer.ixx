@@ -253,6 +253,8 @@ export namespace vve::complex {
 		bool debugProbeCoarse{true}; ///< Internal test-only fallback reference; never a public GiSettings control.
 		VulkanGraphicsPipeline graphicsPipeline{}; ///< Owned forward graphics pipeline for swapchain rendering.
 		VulkanGraphicsPipeline transparentPipeline{}; ///< Owned blended forward pipeline without depth writes, for transparent objects.
+		VulkanShaderModule opaqueDepthShader{}; ///< Owned fragment module writing depth for the opaque texels of blended surfaces.
+		VulkanGraphicsPipeline transparentDepthPipeline{}; ///< Depth-only pre-pass of transparent objects before they blend.
 		VulkanGraphicsPipeline shadowPipeline{};   ///< Owned depth-only pipeline shared by every shadow layer.
 		VulkanShaderModule terrainVertexShader{};  ///< Terrain patch-corner pass-through vertex stage.
 		VulkanShaderModule terrainHullShader{};    ///< Distance-based edge tessellation levels per terrain patch.

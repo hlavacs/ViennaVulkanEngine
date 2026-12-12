@@ -263,7 +263,8 @@ export namespace vve::webgpu {
 		void updateLightingGroup();
 		[[nodiscard]] GpuImage uploadTexture(const RenderTexture &texture);
 		[[nodiscard]] GpuRenderPipeline scenePipeline(WGPUShaderModule module, const char *vertex, const char *fragment,
-			std::span<const WGPUTextureFormat> colors, bool depthWrite, bool blended, std::uint32_t samples, WGPUPipelineLayout layout, bool shadow = false) const;
+			std::span<const WGPUTextureFormat> colors, bool depthWrite, bool blended, std::uint32_t samples, WGPUPipelineLayout layout, bool shadow = false,
+			bool colorWrites = true) const;
 		[[nodiscard]] GpuRenderPipeline fullscreenPipeline(WGPUShaderModule module, const char *fragment, WGPUTextureFormat format, WGPUPipelineLayout layout) const;
 		[[nodiscard]] GpuBindGroup postGroup(WGPUTextureView source) const;
 		void drawItems(WGPURenderPassEncoder pass, std::span<const DrawItem> items, Pass kind, const Mat4 &clip);
@@ -294,7 +295,7 @@ export namespace vve::webgpu {
 		// Shared GPU state.
 		GpuBindGroupLayout sceneLayout_{}, lightingLayout_{}, materialLayout_{}, deferredLayout_{}, postLayout_{};
 		GpuPipelineLayout shadowPipelineLayout_{}, scenePipelineLayout_{}, deferredPipelineLayout_{}, postPipelineLayout_{};
-		GpuRenderPipeline forwardPipeline_{}, transparentPipeline_{}, gbufferPipeline_{}, lightingPipeline_{}, shadowPipeline_{};
+		GpuRenderPipeline forwardPipeline_{}, transparentPipeline_{}, transparentDepthPipeline_{}, gbufferPipeline_{}, lightingPipeline_{}, shadowPipeline_{};
 		std::map<WGPUTextureFormat, std::array<GpuRenderPipeline, 2>> outputPipelines_{}; ///< Output and copy pipelines per surface format.
 		std::map<WGPUTextureFormat, GpuRenderPipeline> mipPipelines_{};
 		GpuShaderModule sceneShader_{}, deferredShader_{}, postShader_{};

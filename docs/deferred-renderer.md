@@ -899,7 +899,9 @@ The public irradiance sampler described above is shared by deferred lighting and
 the hybrid-only forward transparent fragment variant. Transparency reads the same window's
 SH/visibility atlas using the existing deferred descriptor layout; opaque depth
 returns to its attachment layout first. The blended pipeline keeps depth tests,
-sorted composition and no depth writes. Transparency receives material AO, **no
+sorted composition and no depth writes; a preceding depth-only pass writes depth for the
+fully opaque texels of blended surfaces (alpha of at least 0.99), so whole-object sorting
+cannot let a translucent surface cover nearer geometry. Transparency receives material AO, **no
 screen-space AO**. Linear HDR lighting precedes the existing post-processing,
 tonemapping and GUI; no display-space GI pass or extra history is introduced.
 
