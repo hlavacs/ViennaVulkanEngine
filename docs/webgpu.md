@@ -28,7 +28,8 @@ translucent surface such as Sea Keep's sea cannot cover nearer geometry.
 Imported materials retain their single- or double-sided setting in forward, G-buffer and transparent passes. A
 reflected world transform selects clockwise front faces, while ordinary geometry uses counter-clockwise front faces.
 The transparent depth pre-pass uses the same culling as its colour pass. Native `WebGpuCulling-forward` and
-`WebGpuCulling-deferred` tests cover imported and procedural geometry and overlapping opaque texels in a BLEND mesh.
+`WebGpuCulling-deferred` tests cover imported and procedural geometry, overlapping opaque texels in a BLEND mesh,
+and a translucent sea behind opaque BLEND geometry while raised cameras reverse object-origin sorting order.
 With `BUILD_TESTING=ON`, browser builds also provide `WebGpuCullingTests.html`, which accepts `?renderer=deferred`.
 
 Requests that need features the webgpu engine does not have yet return `Error::unsupported_feature`: the `hybrid_gi`
