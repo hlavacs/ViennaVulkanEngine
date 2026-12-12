@@ -2,7 +2,7 @@
 
 [![Build](https://github.com/hlavacs/ViennaVulkanEngine/actions/workflows/build.yml/badge.svg?branch=V3)](https://github.com/hlavacs/ViennaVulkanEngine/actions/workflows/build.yml)
 
-**Run the examples in your browser: <https://hlavacs.github.io/ViennaVulkanEngine/>.** The pages run the unchanged
+**Run the examples in your browser: <https://hlavacs.github.io/ViennaVulkanEngine/index.html>.** The pages run the unchanged
 example programs, built with the WebGPU implementation of the engine and compiled to WebAssembly. They need a browser
 with WebGPU, such as current Chrome or Edge. See [Browser demos and the webgpu implementation](#browser-demos-and-the-webgpu-implementation).
 
@@ -53,7 +53,7 @@ checks can be added separately with a suitable driver and presentation setup.
 
 ## Browser demos and the webgpu implementation
 
-<https://hlavacs.github.io/ViennaVulkanEngine/> runs eight examples in the browser: the simple forward demo, the test
+<https://hlavacs.github.io/ViennaVulkanEngine/index.html> lists eight examples that run in the browser: the simple forward demo, the test
 scene, the Crate Collector game, the hierarchy car, the light and shadow debug scene, Sea Keep (Sponza), Ring Racer and
 Island Air. Click a canvas before typing so that it receives the keyboard; browsers also start sound only after a click.
 URL parameters become program options: `game.html?renderer=deferred` runs `game --renderer deferred`, and
