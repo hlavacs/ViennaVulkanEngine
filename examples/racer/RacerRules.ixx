@@ -124,7 +124,7 @@ namespace racer {
 		const float curvature = 2.0F*std::sin(alpha)/std::max(length(aim),1.0F);
 		const float effectiveBase = params.wheelBase + .5F*speed*speed*(1.0F/params.frontStiffness-1.0F/params.rearStiffness);
 		const float wheel = std::atan(effectiveBase*curvature)+.12F*(speed*curvature-car.yawRate);
-		const float limit = params.maxSteer / (1.0F + std::abs(speed) / params.steerFalloff);
+		const float limit = steeringLimit(car,params,wheel);
 		// The slowest speed any bend ahead allows, given the braking distance to reach it.
 		const float cornering = params.grip * params.surfaceGrip * 0.68F * driver.skill;
 		float allowed = std::sqrt(params.engine / params.drag) * driver.skill;

@@ -104,6 +104,101 @@ void checkPoweredCorner(Weather weather) {
             maximumAcceleration, params.grip*params.surfaceGrip, maximumEnergyExcess));
 }
 
+/// @brief Body travel angle distinguishes a real sideways drift from ordinary aligned driving.
+float bodySlip(const Vehicle &car) {
+    return std::atan2(dot(car.velocity,rightOf(headingVector(car.heading))),car.forwardSpeed());
+}
+
+/// @brief Mirrored 25/30-degree slides retain forward speed and angular momentum from an earlier bend.
+Vehicle driftSeed(float degrees,float side) {
+    Vehicle car{.velocity={20,-side*20.F*std::tan(degrees*std::numbers::pi_v<float>/180.F)},
+        .yawRate=side*.9F,.steer=side*.16F};
+    return car;
+}
+
+/// @brief A short handbrake application generates the drift through actual tyre forces instead of assigning slip.
+Vehicle initiateDrift(float side,const VehicleParams &params,float dt) {
+    Vehicle car{.velocity={20,0}};
+    for(int step{};step<static_cast<int>(std::lround(.6F/dt));++step) {
+        stepVehicle(car,Controls{.throttle=.2F,.steer=side*.9F,.handbrake=true},params,dt);
+    }
+    return car;
+}
+
+/// @brief Fixed steering, or a simple observable driver response that releases countersteer as the slide settles.
+/// Returns final car, peak world acceleration, peak body slip and validity; no hidden heading corrections are made.
+std::tuple<Vehicle,float,float,bool> recoverDrift(Vehicle car,const VehicleParams &params,float dt,float duration,
+    std::optional<float> steering=std::nullopt) {
+    float maximumAcceleration{},maximumSlip{};
+    bool valid{true};
+    for(int step{};step<static_cast<int>(std::lround(duration/dt));++step) {
+        const auto velocity=car.velocity;
+        const float beta=bodySlip(car);
+        const float command=steering.value_or(std::clamp((beta-.12F*car.yawRate)/.35F,-1.F,1.F));
+        stepVehicle(car,Controls{.throttle=.15F,.steer=command},params,dt);
+        maximumAcceleration=std::max(maximumAcceleration,length(car.velocity-velocity)/dt);
+        maximumSlip=std::max(maximumSlip,std::abs(beta));
+        valid=valid && finite(car) && std::abs(car.steer)<=params.maxSteer+.0001F;
+    }
+    return {car,maximumAcceleration,maximumSlip,valid};
+}
+
+/// @brief Countersteer must change yaw while substantial slip and driving speed remain, in both directions.
+void checkDriftSteering() {
+    constexpr float dt{1.F/120.F};
+    const VehicleParams params{};
+    for(const float angle:{25.F,30.F}) {
+        for(const float side:{1.F,-1.F}) {
+            const auto seed=driftSeed(angle,side);
+            const auto [counter,ca,cs,cv]=recoverDrift(seed,params,dt,.35F,-side);
+            const auto [neutral,na,ns,nv]=recoverDrift(seed,params,dt,.35F,0.F);
+            const auto [wrong,wa,ws,wv]=recoverDrift(seed,params,dt,.35F,side);
+            const auto name=std::format("drift_countersteer_{}_{}",angle,side);
+            check(name,cv && nv && wv && counter.forwardSpeed()>10 && cs>.3F
+                && side*counter.yawRate<std::min(side*neutral.yawRate,side*wrong.yawRate)-.15F
+                && side*counter.heading<side*neutral.heading-.015F,
+                std::format("initial_slip={:.3f} initial_yaw={:.3f} counter_yaw={:.3f} neutral_yaw={:.3f} wrong_yaw={:.3f} heading={:.3f} speed={:.3f}",
+                    bodySlip(seed),seed.yawRate,counter.yawRate,neutral.yawRate,wrong.yawRate,counter.heading,counter.forwardSpeed()));
+            // Removing resistance isolates tyre acceleration. Extra countersteer lock still obeys the same force budget.
+            const VehicleParams isolated{.rolling=0,.drag=0};
+            const auto [limited,acceleration,slip,valid]=recoverDrift(seed,isolated,dt,.6F);
+            check(std::format("drift_force_budget_{}_{}",angle,side),valid && acceleration<=isolated.grip+.15F,
+                std::format("acceleration={:.4f} grip={:.3f} peak_slip={:.3f}",acceleration,isolated.grip,slip));
+            // Steering cannot manufacture a yaw response on a completely frictionless road.
+            const VehicleParams frictionless{.rolling=0,.drag=0,.surfaceGrip=0};
+            const auto [freeCounter,fa,fs,fv]=recoverDrift(seed,frictionless,dt,.35F,-side);
+            const auto [freeWrong,ga,gs,gv]=recoverDrift(seed,frictionless,dt,.35F,side);
+            check(std::format("drift_no_grip_{}_{}",angle,side),fv && gv && length(freeCounter.velocity-seed.velocity)<.0001F
+                && length(freeCounter.position-freeWrong.position)<.0001F && std::abs(freeCounter.heading-freeWrong.heading)<.0001F
+                && std::abs(freeCounter.yawRate-seed.yawRate)<.0001F,
+                std::format("counter_yaw={:.4f} wrong_yaw={:.4f} velocity_change={:.6f}",freeCounter.yawRate,freeWrong.yawRate,length(freeCounter.velocity-seed.velocity)));
+        }
+    }
+    for(const auto weather:{Weather::clear,Weather::rain}) {
+        const VehicleParams road{.surfaceGrip=weatherGrip(weather)};
+        for(const float side:{1.F,-1.F}) {
+            const auto seed=initiateDrift(side,road,dt);
+            const float duration=weather==Weather::rain ? 3.F : 2.F; // Lower adhesion naturally needs more recovery time.
+            const auto [recovered,acceleration,peakSlip,valid]=recoverDrift(seed,road,dt,duration);
+            check(std::format("handbrake_recovery_{}_{}",weatherNames[static_cast<std::size_t>(weather)],side),
+                valid && seed.forwardSpeed()>10 && std::abs(bodySlip(seed))>.15F && seed.slip>2.5F && peakSlip>.2F
+                && std::abs(bodySlip(recovered))<.15F && std::abs(recovered.yawRate)<.25F
+                && recovered.forwardSpeed()>=.75F*seed.forwardSpeed(),
+                std::format("initial_speed={:.3f} initial_beta={:.3f} initial_slip={:.3f} peak_beta={:.3f} final_speed={:.3f} final_beta={:.3f} final_yaw={:.3f} seconds={}",
+                    seed.forwardSpeed(),bodySlip(seed),seed.slip,peakSlip,recovered.forwardSpeed(),bodySlip(recovered),recovered.yawRate,duration));
+            for(const float frameStep:{1.F/60.F,1.F/240.F}) {
+                const auto otherSeed=initiateDrift(side,road,frameStep);
+                const auto [other,otherAcceleration,otherSlip,otherValid]=recoverDrift(otherSeed,road,frameStep,duration);
+                check(std::format("drift_frame_step_{}_{}_{}",weatherNames[static_cast<std::size_t>(weather)],side,frameStep),
+                    otherValid && length(other.position-recovered.position)<.35F && std::abs(other.heading-recovered.heading)<.04F
+                    && std::abs(other.forwardSpeed()-recovered.forwardSpeed())<.2F,
+                    std::format("position_error={:.4f} heading_error={:.4f} speed_error={:.4f}",length(other.position-recovered.position),
+                        std::abs(other.heading-recovered.heading),std::abs(other.forwardSpeed()-recovered.forwardSpeed())));
+            }
+        }
+    }
+}
+
 /// @brief Real AI driving must traverse every checkpoint and complete a lap in each weather condition.
 void checkLap(const Course &course, Weather weather) {
     const auto track = Track::build(course.control);
@@ -210,6 +305,7 @@ int main() {
         std::format("dry_m={:.2f} rain_m={:.2f} snow_m={:.2f} dry_s={:.2f} rain_s={:.2f} snow_s={:.2f}",
             dry.first, wet.first, snow.first, dry.second, wet.second, snow.second));
     for (const auto weather : {Weather::clear, Weather::overcast, Weather::rain, Weather::storm, Weather::snow}) { checkPoweredCorner(weather); }
+    checkDriftSteering();
 
     const auto &catalogue = courses();
     check("course_count", catalogue.size() == 11, std::format("courses={}", catalogue.size()));

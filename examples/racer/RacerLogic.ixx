@@ -98,7 +98,7 @@ export namespace racer {
 	struct VehicleParams {
 		float wheelBase{2.6F};			///< Axle distance of the car model.
 		float wheelRadius{0.4F};		///< Tyre radius for the wheel spin.
-		float maxSteer{0.55F};			///< Steering angle limit at standstill (radians).
+		float maxSteer{0.55F};			///< Mechanical wheel-angle limit, also available when catching a drift (radians).
 		float steerFalloff{18.0F};		///< Speed at which the steering limit has halved.
 		float steerRate{2.5F};			///< Steering speed (radians per second).
 		float engine{9.0F};				///< Full-throttle acceleration (m/s^2).
@@ -143,6 +143,16 @@ export namespace racer {
 		[[nodiscard]] float forwardSpeed() const { return dot(velocity, headingVector(heading)); }
 		[[nodiscard]] Box2 box() const { return {.centre = position, .axis = headingVector(heading), .halfLength = halfLength, .halfWidth = halfWidth}; }
 	};
+
+	/// @brief Speed assistance limits normal cornering, but countersteer can align the front wheels with a slide.
+	[[nodiscard]] float steeringLimit(const Vehicle &car, const VehicleParams &params, float turn) {
+		const auto forward=headingVector(car.heading);
+		const float speed=dot(car.velocity,forward);
+		const float slip=std::atan2(dot(car.velocity,rightOf(forward)),std::max(std::abs(speed),2.F))*(speed<0.F ? -1.F : 1.F);
+		const float normal=params.maxSteer/(1.F+std::abs(speed)/params.steerFalloff);
+		// Extra lock follows the driver's corrective input; it never turns the wheels or the body automatically.
+		return std::min(params.maxSteer,normal+(turn*slip>0.F ? std::abs(slip) : 0.F));
+	}
 
 	void stepVehicle(Vehicle &car, const Controls &controls, const VehicleParams &params, float dt);
 	void collideWithWalls(Vehicle &car, const Track &track);
@@ -272,7 +282,7 @@ namespace racer {
 		for (int step{}; step < steps; ++step) {
 			const auto forward = headingVector(car.heading), right = rightOf(forward);
 			const float speed = dot(car.velocity, forward), sideways = dot(car.velocity, right);
-			const float limit = params.maxSteer / (1.0F + std::abs(speed) / params.steerFalloff);
+			const float limit = steeringLimit(car,params,controls.steer);
 			const float target = std::clamp(controls.steer, -1.0F, 1.0F) * limit;
 			const float rate = params.steerRate * (std::abs(controls.steer) < 0.01F ? 1.5F : 1.0F);
 			car.steer += std::clamp(target-car.steer, -rate*h, rate*h);

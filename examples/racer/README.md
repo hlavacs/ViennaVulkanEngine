@@ -58,6 +58,14 @@ acceleration; at parking speeds the model blends into stable bicycle steering. A
 a friction circle. The handbrake reduces rear adhesion, creating a recoverable slide rather than rotating the car directly.
 Reverse is capped, and a parked handbrake cannot propel the car. Integration uses at most 1/240-second substeps.
 
+Countersteering has extra wheel travel when the car slides sideways, up to the mechanical steering limit. This lets
+the front tyres catch the slide while normal steering at speed stays restrained. The AI uses the same limit when
+requesting a wheel angle. There is no automatic rotation or extra tyre grip.
+
+To drift, turn into a bend and briefly press Space. Release the handbrake, steer against the car's rotation to catch
+the rear, then ease the steering back as the slide settles. Holding full opposite steering after recovery starts a turn
+in the other direction.
+
 Road adhesion is 100% in clear weather, 94% under overcast skies, 72% in rain, 55% in a storm and 38% on snow. The AI
 uses the same grip and reserves adhesion for steering while accelerating or braking. Braking before a bend leaves more
 grip for turning. Grass adds rolling resistance and reduces grip further.
