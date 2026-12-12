@@ -43,7 +43,7 @@ for arg in "$@"; do
 done
 
 VARIANT_LOWER="$(printf '%s' "$VARIANT" | tr '[:upper:]' '[:lower:]')"
-CPKG_TRIPLET="x64-linux-llvm"
+VCPKG_TRIPLET="x64-linux-llvm"
 VULKAN_CMAKE_ARGS=()
 COMPILER_CMAKE_ARGS=()
 
