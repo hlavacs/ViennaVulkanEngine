@@ -21,6 +21,18 @@ float3 groundTruthLightRadiance(in uint lightIndex, in IntersectionRecord its, i
     return getUnoccludedLightContribution(its, material, record);
 }
 
+float3 groundTruthLightRadianceWeighted(in uint lightIndex, in IntersectionRecord its, in MaterialRecord material, inout Sampler sampler) {
+    LightSource light = lightBuffer[lightIndex];
+    EmitterRecord record = sampleRandomLightSourceWeighted(lightBuffer, its.position, sampler);
+    bool occluded = isLightOccluded(its, record);
+
+    if (occluded) {
+        return 0.0;
+    }
+
+    return getUnoccludedLightContribution(its, material, record);
+}
+
 void getInitialSurfaceData(in int2 launchID, in int2 launchSize, inout IntersectionRecord its, inout MaterialRecord material) {
     RayDesc cameraRay = getInitialRay(launchID, launchSize);
 
@@ -67,11 +79,10 @@ IntegrationStepQueryRecord integratorDirect(inout Sampler sampler) {
     getInitialSurfaceData(launchID,launchSize, its, material);
 
     float3 radiance = float3(0.0);
-    float pdf = 1.0 / lightCount;
-    uint sampleCount = lightCount;
+    uint sampleCount = directSampleCount;
 
-    for(uint i = 0; i < lightCount; i++){
-        radiance += (groundTruthLightRadiance(i, its, material, sampler) / pdf);
+    for (uint i = 0; i < sampleCount; i++) {
+        radiance += (groundTruthLightRadianceWeighted(i, its, material, sampler));
     }
 
     IntegrationStepQueryRecord integrationStep;

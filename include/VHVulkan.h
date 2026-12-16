@@ -269,6 +269,11 @@ namespace vvh {
 		RESTIRIRNOREPLACMENT
 	};
 
+	enum  ReplacmentMethod {
+		INTENSITY,
+		PIXELUSAGE
+	};
+
 	enum  IlluminationDomain {
 		COMBINED,
 		DIRECT,
@@ -290,8 +295,8 @@ namespace vvh {
 		int spatialRadiusRestirDI = 8;
 
 		int candidateSamplesRestirGI = 1;
-		int spatialSamplesRestirGI = 24;
-		int spatialRadiusRestirGI = 12;
+		int spatialSamplesRestirGI = 4;
+		int spatialRadiusRestirGI = 16;
 
 		int candidateSamplesRestirLVC = 16;
 		int spatialSamplesRestirLVC = 24;

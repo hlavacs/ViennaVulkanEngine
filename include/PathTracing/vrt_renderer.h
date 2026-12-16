@@ -267,6 +267,7 @@ namespace vve {
 		DescriptorManager* scoringDescriptors;
 		void createScoringDescriptors();
 		PipelineFilter* scoringPixelUsage;
+		PipelineFilter* scoringIntensity;
 
 		DescriptorManager* limitDescriptors;
 		void createLimitDescriptors();

@@ -55,9 +55,9 @@ cbuffer UniformBufferObject
     uint spatialSamplesRestirGI;
     uint spatialRadiusRestirGI;
 
-    uint candidateSamplesRestirLVC;
-    uint spatialSamplesRestirLVC;
-    uint spatialRadiusRestirLVC;
+    uint candidateSamplesRestirIR;
+    uint spatialSamplesRestirIR;
+    uint spatialRadiusRestirIR;
     uint useVisibilityCandidate;
 
     uint useVisibilityTemporal;

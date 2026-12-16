@@ -35,10 +35,10 @@ RWTexture2D<float4> inShadingNormal;
 RWTexture2D<float4> inReprojectionError;
 
 [[vk::binding(7, 2)]]
-RWStructuredBuffer<ReservoirVPL> inReservoirVPL;
+RWStructuredBuffer<ReservoirVPL> inReservoir;
 
 [[vk::binding(8, 2)]]
-RWStructuredBuffer<ReservoirVPL> outReservoirVPL;
+RWStructuredBuffer<ReservoirVPL> outReservoir;
 
 void getInitialSurfaceData(in int2 launchID, in int2 launchSize, inout IntersectionRecord its, inout MaterialRecord material) {
     RayDesc cameraRay = getInitialRay(launchID, launchSize);
@@ -66,7 +66,6 @@ void getInitialSurfaceData(in int2 launchID, in int2 launchSize, inout Intersect
     material.shadingFrame = Frame(shadingNormal);
 }
 
-
 // Ray generation shader - entry point for each pixel
 [shader("raygeneration")]
 void rgenMain()
@@ -76,15 +75,15 @@ void rgenMain()
     // Get the current pixel coordinates and image dimensions
     int2 launchID = (int2)DispatchRaysIndex().xy;        // Current pixel (x,y)
     int2 launchSize = (int2)DispatchRaysDimensions().xy; // Image size (width,height)
-    
+
     float3 position = inPosition[int2(launchID)].xyz;
 
-    const uint CANDIDATE_COUNT_GI = 32;
-    const uint MAX_TEMPORAL_INFLUENCE_GI = 20;
+    const uint CANDIDATE_COUNT = candidateSamplesRestirIR;
+    const uint MAX_TEMPORAL_INFLUENCE = 20;
 
     if (isSkyPixel(position)) {
-        ReservoirVPL reservoirLVC = createEmptyReservoirVPL();
-        storeReservoirVPL(reservoirLVC, launchID, launchSize, outReservoirVPL);
+        ReservoirVPL reservoir = createEmptyReservoirVPL();
+        storeReservoirVPL(reservoir, launchID, launchSize, outReservoir);
     } else {
         uint linear = (uint)launchID.x + (uint)launchID.y * (uint)launchSize.x;
         uint pixelSeed = Hash(linear ^ (seed * 0x9E3779B9u));
@@ -99,12 +98,10 @@ void rgenMain()
 
         getInitialSurfaceData(launchID, launchSize, its, material);
 
-        //GI
-        ReservoirVPL reservoirVPL = createEmptyReservoirVPL();
+        ReservoirVPL reservoir = createEmptyReservoirVPL();
         VPLReconnectionInfo vpl;
 
-        // initial selection of 1 light vertex of M
-        for (uint i = 0; i < CANDIDATE_COUNT_GI; i++)
+        for (uint i = 0; i < CANDIDATE_COUNT; i++)
         {
             uint vplIndex = sampler.UniformUIntFast(0, vplCacheSize - 1);
             VPLReconnectionInfo vplCandidate = vplCache[vplIndex];
@@ -113,39 +110,40 @@ void rgenMain()
 
             float w = p_hat;
 
-            if (UpdateReservoirVPL(reservoirVPL, vplIndex, w, 1, sampler)) {
+            if (UpdateReservoirVPL(reservoir, vplIndex, w, 1, sampler)) {
                 vpl = vplCandidate;
             }
         }
 
-        if (IsReservoirValidVPL(reservoirVPL))
+        // ser lightweight of DI reservoir using visibility
+        if (IsReservoirValidVPL(reservoir))
         {
-            // Update weight with new radiance with visibility term!
-            float p_hat = length(getOccludedContributionFromVPL(its, material, vpl));
-
-            reservoirVPL.lightWeight = p_hat > 0.0 ? (1.0 / max(p_hat, 0.001)) * reservoirVPL.W_sum / reservoirVPL.M : 0.0;
-
-            
+            if ((!(bool)useUnbiased && (bool)useVisibilityCandidate) || ((bool)useUnbiased && (bool)useVisibilityUnbiased)) {
+                // Update weight with new radiance with visibility term!
+                float p_hat = length(getOccludedContributionFromVPL(its, material, vpl));
+                reservoir.lightWeight = p_hat > 0.0 ? (1.0 / max(p_hat, 0.001)) * reservoir.W_sum / reservoir.M : 0.0;
+            } else {
+                float p_hat = length(getUnoccludedContributionFromVPL(its, material, vpl));
+                reservoir.lightWeight = p_hat > 0.0 ? (1.0 / max(p_hat, 0.001)) * reservoir.W_sum / reservoir.M : 0.0;
+            }
         } else {
-            reservoirVPL = createEmptyReservoirVPL();
+            reservoir.lightWeight = 0.0;
         }
 
-        // reject history if reprojection error is too big
-        // better system needed in the future
-        if (inReprojectionError[launchID].x < 0.5) {
-            ReservoirVPL temporalReservoirVPL = readReservoirVPL(launchID, launchSize, inReservoirVPL);
+        if (inReprojectionError[launchID].x < 0.5 && (bool)useTemporalReuse) {
+            ReservoirVPL temporalReservoir = readReservoirVPL(launchID, launchSize, inReservoir);
+
+            if (!IsReservoirValidVPL(temporalReservoir)) {
+                temporalReservoir.lightWeight = 0;
+            }
 
             // if temporal light vertex has age 0 it was newly generated invalidating the temporal history
-            VPLReconnectionInfo vplTemporal = vplCache[temporalReservoirVPL.vplIndex];
+            VPLReconnectionInfo vplTemporal = vplCache[temporalReservoir.vplIndex];
 
-            if (vplTemporal.age != 0) {
+            if (vplTemporal.age != 0 && temporalReservoir.M > 0) {
                 // restrict influence from past samples.
-                temporalReservoirVPL.M = min(MAX_TEMPORAL_INFLUENCE_GI * reservoirVPL.M, temporalReservoirVPL.M);
-                reservoirVPL = CombineReservoirsVPL(reservoirVPL, temporalReservoirVPL, vpl, vplTemporal, its, material, sampler, vpl);
-
-                float p_hat = length(getOccludedContributionFromVPL(its, material, vpl));
-                reservoirVPL.lightWeight = p_hat > 0.0 ? (1.0 / max(p_hat, 0.001)) * reservoirVPL.W_sum / reservoirVPL.M : 0.0;
-                
+                temporalReservoir.M = min(MAX_TEMPORAL_INFLUENCE * reservoir.M, temporalReservoir.M);
+                reservoir = CombineReservoirsVPL(reservoir, temporalReservoir, vpl, vplTemporal, its, material, sampler, vpl);
             } else {
                 // find  best matching valid history from  the neighbours
                 float bestDistance = 1000.0;
@@ -162,30 +160,32 @@ void rgenMain()
                         float distance = length(positionNeighbour - position);
 
                         if (distance < bestDistance) {
-                            ReservoirVPL neighbourReservoirVPL = readReservoirVPL(readID, launchSize, inReservoirVPL);
+                            ReservoirVPL neighbourReservoirVPL = readReservoirVPL(readID, launchSize, inReservoir);
                             // if temporal light vertex has age 0 it was newly generated invalidating the temporal history
                             VPLReconnectionInfo vplNeighbour = vplCache[neighbourReservoirVPL.vplIndex];
 
                             if (vplNeighbour.age != 0) {
                                 bestMatchReservoir = neighbourReservoirVPL;
                                 bestVPL = vplNeighbour;
-                                bestMatchReservoir.M = min(MAX_TEMPORAL_INFLUENCE_GI * reservoirVPL.M, bestMatchReservoir.M);
+                                bestMatchReservoir.M = min(MAX_TEMPORAL_INFLUENCE * reservoir.M, bestMatchReservoir.M);
                                 bestDistance = distance;
                                 foundValidReservoir = true;
                             }
                         }
-                    } 
+                    }
                 }
 
                 if (foundValidReservoir) {
-                    reservoirVPL = CombineReservoirsVPL(reservoirVPL, bestMatchReservoir, vpl, bestVPL, its, material, sampler, vpl);
-
-                    float p_hat = length(getOccludedContributionFromVPL(its, material, vpl));
-                    reservoirVPL.lightWeight = p_hat > 0.0 ? (1.0 / max(p_hat, 0.001)) * reservoirVPL.W_sum / reservoirVPL.M : 0.0;
+                    reservoir = CombineReservoirsVPL(reservoir, bestMatchReservoir, vpl, bestVPL, its, material, sampler, vpl);
                 }
-            }   
+            }
+
+            if ((!(bool)useUnbiased && (bool)useVisibilityTemporal) || ((bool)useUnbiased && (bool)useVisibilityUnbiased)) {
+                float p_hat = length(getOccludedContributionFromVPL(its, material, vpl));
+                reservoir.lightWeight = p_hat > 0.0 ? (1.0 / max(p_hat, 0.001)) * reservoir.W_sum / reservoir.M : 0.0;
+            }
         }
 
-        storeReservoirVPL(reservoirVPL, launchID, launchSize, outReservoirVPL);
+        storeReservoirVPL(reservoir, launchID, launchSize, outReservoir);
     }
 }

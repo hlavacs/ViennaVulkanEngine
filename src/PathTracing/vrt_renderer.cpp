@@ -976,7 +976,10 @@ namespace vve {
 
         createScoringDescriptors();
 
-        scoringPixelUsage = new PipelineFilter(device, physicalDevice, commandManager, scoringDescriptors, vplCacheSize, VkExtent2D(16, 16), "shaders/PathTracing/IR_Scoring_Intensity.spv", VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
+        scoringIntensity = new PipelineFilter(device, physicalDevice, commandManager, scoringDescriptors, vplCacheSize, VkExtent2D(16, 16), "shaders/PathTracing/IR_Scoring_Intensity.spv", VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
+        scoringIntensity->initComputePipeline();
+
+        scoringPixelUsage = new PipelineFilter(device, physicalDevice, commandManager, scoringDescriptors, vplCacheSize, VkExtent2D(16, 16), "shaders/PathTracing/IR_Scoring_PixelUsage.spv", VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
         scoringPixelUsage->initComputePipeline();
 
         createLimitDescriptors();
@@ -1243,7 +1246,7 @@ namespace vve {
                 restir_IR_temporal->recordCommandBuffer(currentFrame);
                 restir_IR_spatial->recordCommandBuffer(currentFrame);
 
-                scoringPixelUsage->recordCommandBuffer(currentFrame);
+                scoringIntensity->recordCommandBuffer(currentFrame);
 
                 histogramPiplineAB->recordCommandBuffer(currentFrame, &pushConstants1);
                 sortPiplineAB->recordCommandBuffer(currentFrame, &pushConstants1);

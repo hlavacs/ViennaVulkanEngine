@@ -253,10 +253,33 @@ class MyGame : public vve::System {
             static bool useVisibilityCandidate = true;
             static bool useVisibilityTemporal = true;
             static int candidateSamplesRestirDi = 32;
-            static int spatialSamplesRestirDI = 5;
-            static int spatialRadiusRestirDI = 8;
+            static int spatialSamplesRestirDI = 4;
+            static int spatialRadiusRestirDI = 16;
 
-            if (m_renderSettings().methode == vvh::RenderMethode::RESTIR || m_renderSettings().methode == vvh::RenderMethode::RESTIRIR) {
+            static int spatialSamplesRestirGI = 4;
+            static int spatialRadiusRestirGI = 16;
+
+            static int directSampleCount = 10;
+            static int indirectSampleCount = 10;
+
+            if (m_renderSettings().methode == vvh::RenderMethode::PATHTRACING) {
+                if (m_renderSettings().domain == vvh::IlluminationDomain::DIRECT || m_renderSettings().domain == vvh::IlluminationDomain::COMBINED) {
+                    if (ImGui::InputInt("Numbers of samples for Direct Illumination", &directSampleCount))
+                    {
+                        m_renderSettings().directSampleCount = directSampleCount;
+                    }
+                }
+                if (m_renderSettings().domain == vvh::IlluminationDomain::INDIRECT || m_renderSettings().domain == vvh::IlluminationDomain::COMBINED) {
+                    if (ImGui::InputInt("Numbers of samples for Indirect Illumination", &indirectSampleCount))
+                    {
+                        m_renderSettings().indirectSampleCountForward = indirectSampleCount;
+                    }
+                }
+            }
+
+
+
+            if ((m_renderSettings().methode == vvh::RenderMethode::RESTIR || m_renderSettings().methode == vvh::RenderMethode::RESTIRIR)) {
 
                 if (ImGui::Checkbox("Use Temporal Reuse", &useTemporalReuse))
                 {
@@ -290,22 +313,38 @@ class MyGame : public vve::System {
                     }
                 }
                 
+                if (m_renderSettings().domain == vvh::IlluminationDomain::DIRECT || m_renderSettings().domain == vvh::IlluminationDomain::COMBINED) {
+                    if (ImGui::InputInt("Candidate Count for Direct Illumination", &candidateSamplesRestirDi))
+                    {
+                        m_renderSettings().candidateSamplesRestirDi = candidateSamplesRestirDi;
+                    }
+                    if (ImGui::InputInt("Number of Neighbours used for DI reuse", &spatialSamplesRestirDI))
+                    {
+                        m_renderSettings().spatialSamplesRestirDI = spatialSamplesRestirDI;
+                    }
+                    if (ImGui::InputInt("Radius used for DI spatial reuse", &spatialRadiusRestirDI))
+                    {
+                        m_renderSettings().spatialRadiusRestirDI = spatialRadiusRestirDI;
+                    }
+                }
 
-                if (ImGui::InputInt("Candidate Count for Direct Illumination", &candidateSamplesRestirDi))
-                {
-                    m_renderSettings().candidateSamplesRestirDi = candidateSamplesRestirDi;
+                if (m_renderSettings().domain == vvh::IlluminationDomain::INDIRECT || m_renderSettings().domain == vvh::IlluminationDomain::COMBINED) {
+                    if (ImGui::InputInt("Number of Neighbours used for GI reuse", &spatialSamplesRestirGI))
+                    {
+                        m_renderSettings().spatialSamplesRestirGI = spatialSamplesRestirGI;
+                    }
+                    if (ImGui::InputInt("Radius used for GI spatial reuse", &spatialRadiusRestirGI))
+                    {
+                        m_renderSettings().spatialRadiusRestirGI = spatialRadiusRestirGI;
+                    }
                 }
-                if (ImGui::InputInt("Number of Neighbours used for reuse", &spatialSamplesRestirDI))
-                {
-                    m_renderSettings().spatialSamplesRestirDI = spatialSamplesRestirDI;
-                }
-                if (ImGui::InputInt("Radius used for spatial reuse", &spatialRadiusRestirDI))
-                {
-                    m_renderSettings().spatialRadiusRestirDI = spatialRadiusRestirDI;
-                }
+
+
 
                 
             }
+
+
 
             
             

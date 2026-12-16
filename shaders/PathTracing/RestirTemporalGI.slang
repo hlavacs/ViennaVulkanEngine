@@ -80,6 +80,7 @@ void rgenMain()
     float3 position = inPosition[int2(launchID)].xyz;
 
     const uint MAX_TEMPORAL_INFLUENCE = 20;
+    const uint MAX_AGE = 25;
 
     if (isSkyPixel(position)) {
         ReservoirGI reservoir = createEmptyReservoirGI();
@@ -105,7 +106,7 @@ void rgenMain()
         if (inReprojectionError[launchID].x < 0.5 && (bool)useTemporalReuse) {
             ReservoirGI temporalReservoir = readReservoirGI(launchID, launchSize, inReservoir);
 
-            if (temporalReservoir.M > 0) {
+            if (temporalReservoir.M > 0 && temporalReservoir.age < MAX_AGE) {
                 // for  testing
 
                 if (!IsReservoirValidGI(temporalReservoir)) {
