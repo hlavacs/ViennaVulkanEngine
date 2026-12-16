@@ -259,6 +259,10 @@ class MyGame : public vve::System {
             static int spatialSamplesRestirGI = 4;
             static int spatialRadiusRestirGI = 16;
 
+            static int candidateSamplesRestirIR = 32;
+            static int spatialSamplesRestirIR = 4;
+            static int spatialRadiusRestirIR = 16;
+
             static int directSampleCount = 10;
             static int indirectSampleCount = 10;
 
@@ -328,16 +332,36 @@ class MyGame : public vve::System {
                     }
                 }
 
-                if (m_renderSettings().domain == vvh::IlluminationDomain::INDIRECT || m_renderSettings().domain == vvh::IlluminationDomain::COMBINED) {
-                    if (ImGui::InputInt("Number of Neighbours used for GI reuse", &spatialSamplesRestirGI))
-                    {
-                        m_renderSettings().spatialSamplesRestirGI = spatialSamplesRestirGI;
-                    }
-                    if (ImGui::InputInt("Radius used for GI spatial reuse", &spatialRadiusRestirGI))
-                    {
-                        m_renderSettings().spatialRadiusRestirGI = spatialRadiusRestirGI;
+                if (m_renderSettings().methode == vvh::RenderMethode::RESTIR) {
+                    if (m_renderSettings().domain == vvh::IlluminationDomain::INDIRECT || m_renderSettings().domain == vvh::IlluminationDomain::COMBINED) {
+                        if (ImGui::InputInt("Number of Neighbours used for GI reuse", &spatialSamplesRestirGI))
+                        {
+                            m_renderSettings().spatialSamplesRestirGI = spatialSamplesRestirGI;
+                        }
+                        if (ImGui::InputInt("Radius used for GI spatial reuse", &spatialRadiusRestirGI))
+                        {
+                            m_renderSettings().spatialRadiusRestirGI = spatialRadiusRestirGI;
+                        }
                     }
                 }
+
+                if (m_renderSettings().methode == vvh::RenderMethode::RESTIRIR) {
+                    if (m_renderSettings().domain == vvh::IlluminationDomain::INDIRECT || m_renderSettings().domain == vvh::IlluminationDomain::COMBINED) {
+                        if (ImGui::InputInt("Candidate Count for Indirect Illumination", &candidateSamplesRestirIR))
+                        {
+                            m_renderSettings().candidateSamplesRestirIR = candidateSamplesRestirIR;
+                        }
+                        if (ImGui::InputInt("Number of Neighbours used for GI reuse", &spatialSamplesRestirIR))
+                        {
+                            m_renderSettings().spatialSamplesRestirIR = spatialSamplesRestirIR;
+                        }
+                        if (ImGui::InputInt("Radius used for GI spatial reuse", &spatialRadiusRestirIR))
+                        {
+                            m_renderSettings().spatialRadiusRestirIR = spatialRadiusRestirIR;
+                        }
+                    }
+                }
+                
 
 
 

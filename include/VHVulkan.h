@@ -298,9 +298,9 @@ namespace vvh {
 		int spatialSamplesRestirGI = 4;
 		int spatialRadiusRestirGI = 16;
 
-		int candidateSamplesRestirLVC = 16;
-		int spatialSamplesRestirLVC = 24;
-		int spatialRadiusRestirLVC = 12;
+		int candidateSamplesRestirIR = 32;
+		int spatialSamplesRestirIR = 4;
+		int spatialRadiusRestirIR = 16;
 
 		bool refresh = false;
 		bool startRender = false;

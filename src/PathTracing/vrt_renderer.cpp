@@ -1439,15 +1439,15 @@ namespace vve {
 
         ubo.candidateSamplesRestirDi = m_renderSettings().candidateSamplesRestirDi;
         ubo.candidateSamplesRestirGI = m_renderSettings().candidateSamplesRestirGI;
-        ubo.candidateSamplesRestirLVC = m_renderSettings().candidateSamplesRestirLVC;
+        ubo.candidateSamplesRestirLVC = m_renderSettings().candidateSamplesRestirIR;
 
         ubo.spatialRadiusRestirDI = m_renderSettings().spatialRadiusRestirDI;
         ubo.spatialRadiusRestirGI = m_renderSettings().spatialRadiusRestirGI;
-        ubo.spatialRadiusRestirLVC = m_renderSettings().spatialRadiusRestirLVC;
+        ubo.spatialRadiusRestirLVC = m_renderSettings().spatialRadiusRestirIR;
 
         ubo.spatialSamplesRestirDI = m_renderSettings().spatialSamplesRestirDI;
         ubo.spatialSamplesRestirGI = m_renderSettings().spatialSamplesRestirGI;
-        ubo.spatialSamplesRestirLVC = m_renderSettings().spatialSamplesRestirLVC;
+        ubo.spatialSamplesRestirLVC = m_renderSettings().spatialSamplesRestirIR;
 
         ubo.useVisibilityCandidate = m_renderSettings().useVisibilityCandidate;
         ubo.useVisibilityTemporal = m_renderSettings().useVisibilityTemporal;
