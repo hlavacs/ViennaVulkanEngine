@@ -261,13 +261,12 @@ namespace vve {
 		PushConstantsSort pushConstants3;
 		PushConstantsSort pushConstants4;
 
-		RenderTargetBuffer<uint32_t>* pixelUsage;
+		RenderTargetBuffer<ScoringMetrics>* scoringMetrics;
 		RenderTargetBuffer<VplLimits>* vplLimits;
 
 		DescriptorManager* scoringDescriptors;
 		void createScoringDescriptors();
-		PipelineFilter* scoringPixelUsage;
-		PipelineFilter* scoringIntensity;
+		PipelineFilter* scoring;
 
 		DescriptorManager* limitDescriptors;
 		void createLimitDescriptors();

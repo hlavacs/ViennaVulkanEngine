@@ -101,8 +101,8 @@ namespace vve {
         uint32_t useTemporalReuse;
 
         uint32_t useSpatialReuse;
-        uint32_t pad0;
-        uint32_t pad1;
+        uint32_t replacmentMethode;
+        uint32_t replacmentMethodeView;
         uint32_t pad2;
     };
 

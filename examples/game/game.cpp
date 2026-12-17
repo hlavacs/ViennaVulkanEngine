@@ -204,6 +204,8 @@ class MyGame : public vve::System {
                 ImGui::EndCombo();
             }
 
+
+
             static int maxAccumulatedFrameCount = 5;
 
             if (ImGui::InputInt("Max Number of Accumulated Frames", &maxAccumulatedFrameCount))
@@ -280,6 +282,45 @@ class MyGame : public vve::System {
                     }
                 }
             }
+
+
+            if ((m_renderSettings().methode == vvh::RenderMethode::RESTIRIR)) {
+                if (ImGui::BeginCombo("Replacment Method", replacmentMethodeOptions[current_replacment_method].c_str()))
+                {
+                    for (int i = 0; i < replacmentMethodeOptions.size(); ++i)
+                    {
+                        bool selected = (current_replacment_method == i);
+
+                        if (ImGui::Selectable(replacmentMethodeOptions[i].c_str(), selected))
+                            current_replacment_method = i;
+                        // Do something immediately
+                        switch (current_replacment_method)
+                        {
+                        case 0:
+                            m_renderSettings().replacmentMethode = vvh::ReplacmentMethod::INTENSITY;
+                            break;
+                        case 1:
+                            m_renderSettings().replacmentMethode = vvh::ReplacmentMethod::PIXELUSAGE;
+                            break;
+                        case 2:
+                            m_renderSettings().replacmentMethode = vvh::ReplacmentMethod::MAXRADIANCE;
+                            break;
+                        case 3:
+                            m_renderSettings().replacmentMethode = vvh::ReplacmentMethod::RANDOMREPLACMENT;
+                            break;
+                        case 4:
+                            m_renderSettings().replacmentMethode = vvh::ReplacmentMethod::NOREPLACMENT;
+                            break;
+                        }
+
+                        if (selected)
+                            ImGui::SetItemDefaultFocus();
+                    }
+
+                    ImGui::EndCombo();
+                }
+            }
+            
 
 
 
@@ -395,6 +436,14 @@ class MyGame : public vve::System {
             "Restir IR No Replacment"
         };
 
+        std::vector<std::string> replacmentMethodeOptions = {
+            "Intensity",
+            "PixelUsage",
+            "Max Radiance",
+            "Random Replacment",
+            "No Replacment"
+        };
+
         std::vector<std::string> illuminationDomainOptions = {
             "Direct and Indirect Illumination",
             "Direct Illumination Only",
@@ -404,6 +453,8 @@ class MyGame : public vve::System {
         int current_render_methode = 0;
 
         int current_illumination_domain = 0;
+
+        int current_replacment_method = 0;
 
         vecs::Ref<vvh::VRTSettings> m_renderSettings{};
         vecs::Handle m_renderSettingsHandle{};

@@ -146,6 +146,20 @@ namespace vve {
         }
     };
 
+    struct ScoringMetrics {
+        float intensity;
+        uint32_t pixelUsage;
+        float maxRadiance;
+        uint32_t inUse;
+
+        ScoringMetrics() {
+            intensity = 0.0;
+            pixelUsage = 0;
+            maxRadiance = 0.0;
+            inUse = 0;
+        }
+    };
+
     struct BidirectionalUniforms {
         uint32_t LVCSize;
     };

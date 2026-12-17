@@ -42,6 +42,8 @@ cbuffer UniformBufferObject
     uint useTemporalReuse;
 
     uint useSpatialReuse;
+    uint replacmentMethode;
+    uint replacmentMethodeView;
 };
 
 [[vk::binding(1, 0)]]

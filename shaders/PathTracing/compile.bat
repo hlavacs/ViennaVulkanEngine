@@ -19,9 +19,7 @@ slangc IR_PDF_Estimation.slang -entry main -target spirv -o IR_PDF_Estimation.sp
 
 slangc IR_PDF_Estimation_Range_Search.slang -entry main -target spirv -o IR_PDF_Estimation_Range_Search.spv -fvk-use-scalar-layout
 
-slangc IR_Scoring.slang -entry main -target spirv -o IR_Scoring_PixelUsage.spv -fvk-use-scalar-layout
-
-slangc IR_Scoring_Intensity.slang -entry main -target spirv -o IR_Scoring_Intensity.spv -fvk-use-scalar-layout
+slangc IR_Scoring_Intensity.slang -entry main -target spirv -o IR_Scoring.spv -fvk-use-scalar-layout
 
 slangc IR_Set_Replacment_Limits.slang -entry main -target spirv -o IR_Set_Replacment_Limits.spv -fvk-use-scalar-layout
 

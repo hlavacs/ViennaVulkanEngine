@@ -95,7 +95,7 @@ namespace vve {
 
         delete vplCache;
         delete vplCacheShading;
-        delete pixelUsage;
+        delete scoringMetrics;
 
         delete swapchain;
         vkDestroyDevice(device, nullptr);
@@ -373,7 +373,7 @@ namespace vve {
 
         restirIR_spatial_descriptors->addDescriptorInput(reservoirIR_B->getDescriptorInput(8, VK_SHADER_STAGE_RAYGEN_BIT_KHR));
 
-        restirIR_spatial_descriptors->addDescriptorInput(pixelUsage->getDescriptorInput(9, VK_SHADER_STAGE_RAYGEN_BIT_KHR));
+        restirIR_spatial_descriptors->addDescriptorInput(scoringMetrics->getDescriptorInput(9, VK_SHADER_STAGE_RAYGEN_BIT_KHR));
 
         restirIR_spatial_descriptors->addDescriptorInput(mutationPixelInedx->getDescriptorInput(10, VK_SHADER_STAGE_RAYGEN_BIT_KHR));
 
@@ -455,13 +455,16 @@ namespace vve {
         PerFrameDescriptorPlacment* uniformIRBufferDescriptors = getInstantRadiosityUniformBufferDescriptorInput(2, VK_SHADER_STAGE_COMPUTE_BIT);
         scoringDescriptors->addDescriptorInput(uniformIRBufferDescriptors);
 
-        scoringDescriptors->addDescriptorInput(vplLimits->getDescriptorInput(3, VK_SHADER_STAGE_COMPUTE_BIT));
+        PerFrameDescriptorPlacment* uniformBufferDescriptors = getUniformBufferDescriptorInput(3, VK_SHADER_STAGE_COMPUTE_BIT);
+        scoringDescriptors->addDescriptorInput(uniformBufferDescriptors);
 
-        scoringDescriptors->addDescriptorInput(pixelUsage->getDescriptorInput(4, VK_SHADER_STAGE_COMPUTE_BIT));
+        scoringDescriptors->addDescriptorInput(vplLimits->getDescriptorInput(4, VK_SHADER_STAGE_COMPUTE_BIT));
 
-        scoringDescriptors->addDescriptorInput(vplCacheShading->getDescriptorInput(5, VK_SHADER_STAGE_COMPUTE_BIT));
+        scoringDescriptors->addDescriptorInput(scoringMetrics->getDescriptorInput(5, VK_SHADER_STAGE_COMPUTE_BIT));
 
-        scoringDescriptors->addDescriptorInput(pdfNearest->getDescriptorInput(6, VK_SHADER_STAGE_COMPUTE_BIT));
+        scoringDescriptors->addDescriptorInput(vplCacheShading->getDescriptorInput(6, VK_SHADER_STAGE_COMPUTE_BIT));
+
+        scoringDescriptors->addDescriptorInput(pdfNearest->getDescriptorInput(7, VK_SHADER_STAGE_COMPUTE_BIT));
 
         scoringDescriptors->finalize();
     }
@@ -626,7 +629,7 @@ namespace vve {
 
         vplCache = new RenderTargetBuffer(vplCacheSize.width, 1, VPL(), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
         vplCacheShading = new RenderTargetBuffer(vplCacheSize.width, 1, VPLShading(), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
-        pixelUsage = new RenderTargetBuffer(vplCacheSize.width, 1, uint32_t(0), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
+        scoringMetrics = new RenderTargetBuffer(vplCacheSize.width, 1, ScoringMetrics(), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
 
         vplLimits = new RenderTargetBuffer(1, 1, VplLimits(), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
 
@@ -976,11 +979,8 @@ namespace vve {
 
         createScoringDescriptors();
 
-        scoringIntensity = new PipelineFilter(device, physicalDevice, commandManager, scoringDescriptors, vplCacheSize, VkExtent2D(16, 16), "shaders/PathTracing/IR_Scoring_Intensity.spv", VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
-        scoringIntensity->initComputePipeline();
-
-        scoringPixelUsage = new PipelineFilter(device, physicalDevice, commandManager, scoringDescriptors, vplCacheSize, VkExtent2D(16, 16), "shaders/PathTracing/IR_Scoring_PixelUsage.spv", VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
-        scoringPixelUsage->initComputePipeline();
+        scoring = new PipelineFilter(device, physicalDevice, commandManager, scoringDescriptors, vplCacheSize, VkExtent2D(16, 16), "shaders/PathTracing/IR_Scoring.spv", VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
+        scoring->initComputePipeline();
 
         createLimitDescriptors();
 
@@ -1246,7 +1246,7 @@ namespace vve {
                 restir_IR_temporal->recordCommandBuffer(currentFrame);
                 restir_IR_spatial->recordCommandBuffer(currentFrame);
 
-                scoringIntensity->recordCommandBuffer(currentFrame);
+                scoring->recordCommandBuffer(currentFrame);
 
                 histogramPiplineAB->recordCommandBuffer(currentFrame, &pushConstants1);
                 sortPiplineAB->recordCommandBuffer(currentFrame, &pushConstants1);
@@ -1456,7 +1456,7 @@ namespace vve {
 
         ubo.useTemporalReuse = m_renderSettings().useTemporalReuse;
         ubo.useSpatialReuse = m_renderSettings().useSpatialReuse;
-
+        ubo.replacmentMethode = m_renderSettings().replacmentMethode;
 
         isFirstFrame = 0;
 

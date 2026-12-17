@@ -12,6 +12,7 @@ import IR_Restir;
 import IR_Defines;
 import IR_Bindings;
 import IR_VPL_Evaluation;
+import IR_Scoring;
 
 [[vk::binding(0, 2)]]
 RWTexture2D<float4> inAlbedoAlpha;
@@ -41,7 +42,7 @@ RWStructuredBuffer<ReservoirVPL> inReservoir;
 RWStructuredBuffer<ReservoirVPL> outReservoir;
 
 [[vk::binding(9, 2)]]
-RWStructuredBuffer<uint> outPixelUsage;
+RWStructuredBuffer<ScoreingMetrics> outScoringMetrics;
 
 [[vk::binding(10, 2)]]
 RWStructuredBuffer<uint2> mutationPixelIndices;
@@ -220,13 +221,20 @@ void rgenMain()
         {
             float3 radiance = getOccludedContributionFromVPL(its, material, vpl);
             output = radiance * reservoir.lightWeight;
+            if (outScoringMetrics[reservoir.vplIndex].inUse != 5) {
+                //commenting this out fixes many problems. It should lead to all vpls beeing replaced but it does not and its unclear why???
+                //it has the effect of disabeling out of view removal, I am not sure why, but this is the reason why it works better!!!
+                outScoringMetrics[reservoir.vplIndex].inUse = 5;
+            }
+             
+            outScoringMetrics[reservoir.vplIndex].pixelUsage +=1;
 
-            // also works
-            /*
-            Reservoir reservoirTemp = readReservoir(launchID, launchSize, inReservoir);
-            float3 radiance = revaluateOccludedLightRadiance(reservoirTemp, its, material);
-            output = radiance * reservoirTemp.lightWeight;
-            */
+            if (outScoringMetrics[reservoir.vplIndex].maxRadiance < length(output)) {
+                //outScoringMetrics[reservoir.vplIndex].maxRadiance = length(output);
+
+                outScoringMetrics[reservoir.vplIndex].maxRadiance = 1.0 / reservoir.lightWeight;
+            }
+
         } else {
             reservoir.lightWeight = 0.0;
         }
@@ -235,6 +243,7 @@ void rgenMain()
         outImage[launchID] += float4(output, 1.0);
     }
 }
+
 /*
 // Ray generation shader - entry point for each pixel
 [shader("raygeneration")]
@@ -245,7 +254,7 @@ void rgenMain()
     // Get the current pixel coordinates and image dimensions
     int2 launchID = (int2)DispatchRaysIndex().xy;        // Current pixel (x,y)
     int2 launchSize = (int2)DispatchRaysDimensions().xy; // Image size (width,height)
-    
+
     float3 position = inPosition[int2(launchID)].xyz;
 
     const uint MAX_SPATIAL_INFLUENCE_GI = 10;
@@ -254,7 +263,7 @@ void rgenMain()
 
     if (isSkyPixel(position)) {
         ReservoirVPL reservoirLVC = createEmptyReservoirVPL();
-        storeReservoirVPL(reservoirLVC, launchID, launchSize, outReservoirVPL);
+        storeReservoirVPL(reservoirLVC, launchID, launchSize, outReservoir);
     } else {
         uint linear = (uint)launchID.x + (uint)launchID.y * (uint)launchSize.x;
         uint pixelSeed = Hash(linear ^ (seed * 0x9E3779B9u));
@@ -276,7 +285,7 @@ void rgenMain()
 
         //GI
 
-        ReservoirVPL reservoirVPL = readReservoirVPL(launchID, launchSize, inReservoirVPL);
+        ReservoirVPL reservoirVPL = readReservoirVPL(launchID, launchSize, inReservoir);
         VPLReconnectionInfo vpl = vplCache[reservoirVPL.vplIndex];
 
         for (uint i = 0; i < SPATIAL_SAMPLES_GI; i++) {
@@ -292,7 +301,7 @@ void rgenMain()
             float3 positionSpatial = inPosition[readID].xyz;
 
             if (dot(normal, normalSpatial) >= 0.9 && length(positionSpatial - position) < 0.5) {
-                ReservoirVPL reservoirSpatialVPL = readReservoirVPL(readID, launchSize, inReservoirVPL);
+                ReservoirVPL reservoirSpatialVPL = readReservoirVPL(readID, launchSize, inReservoir);
 
                 // restrict influence from past samples.
                 reservoirSpatialVPL.M = min(MAX_SPATIAL_INFLUENCE_GI * reservoirVPL.M, reservoirSpatialVPL.M);
@@ -311,10 +320,10 @@ void rgenMain()
             //
             if (length(radiance) > 0.001) {
                 if (outPixelUsage[reservoirVPL.vplIndex] != 5) {
-                    outPixelUsage[reservoirVPL.vplIndex] = 5;         
+                    outPixelUsage[reservoirVPL.vplIndex] = 5;
                 }
                 // this needs to be solved better in the future
-                mutationPixelIndices[reservoirVPL.vplIndex] = uint2(launchID);       
+                mutationPixelIndices[reservoirVPL.vplIndex] = uint2(launchID);
             }
 
             output = (radiance * reservoirVPL.lightWeight);
@@ -322,7 +331,7 @@ void rgenMain()
             reservoirVPL = createEmptyReservoirVPL();
         }
 
-        storeReservoirVPL(reservoirVPL, launchID, launchSize, outReservoirVPL);
+        storeReservoirVPL(reservoirVPL, launchID, launchSize, outReservoir);
         outImage[launchID] += float4(output, 1.0);
     }
 }

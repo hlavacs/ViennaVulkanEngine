@@ -271,7 +271,10 @@ namespace vvh {
 
 	enum  ReplacmentMethod {
 		INTENSITY,
-		PIXELUSAGE
+		PIXELUSAGE,
+		MAXRADIANCE,
+		RANDOMREPLACMENT,
+		NOREPLACMENT
 	};
 
 	enum  IlluminationDomain {
@@ -283,6 +286,7 @@ namespace vvh {
 	struct VRTSettings {
 		RenderMethode methode;
 		IlluminationDomain domain;
+		ReplacmentMethod replacmentMethode;
 
 		int maxAccumulatedFrames = 5;
 
