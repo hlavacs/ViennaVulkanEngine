@@ -229,11 +229,15 @@ void rgenMain()
              
             outScoringMetrics[reservoir.vplIndex].pixelUsage +=1;
 
+            
             if (outScoringMetrics[reservoir.vplIndex].maxRadiance < length(output)) {
                 //outScoringMetrics[reservoir.vplIndex].maxRadiance = length(output);
 
                 outScoringMetrics[reservoir.vplIndex].maxRadiance = 1.0 / reservoir.lightWeight;
             }
+                
+            //outScoringMetrics[reservoir.vplIndex].maxRadiance += 0.000001 * (1.0 / reservoir.lightWeight);
+            
 
         } else {
             reservoir.lightWeight = 0.0;

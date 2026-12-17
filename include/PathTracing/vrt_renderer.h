@@ -268,6 +268,10 @@ namespace vve {
 		void createScoringDescriptors();
 		PipelineFilter* scoring;
 
+		DescriptorManager* scoringVisualizationDescriptors;
+		void createScoringVisualizationDescriptors();
+		PipelineFilter* scoringVisualization;
+
 		DescriptorManager* limitDescriptors;
 		void createLimitDescriptors();
 		PipelineFilter* limitCalculation;

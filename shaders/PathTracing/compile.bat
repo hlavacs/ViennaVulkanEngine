@@ -21,6 +21,8 @@ slangc IR_PDF_Estimation_Range_Search.slang -entry main -target spirv -o IR_PDF_
 
 slangc IR_Scoring_Intensity.slang -entry main -target spirv -o IR_Scoring.spv -fvk-use-scalar-layout
 
+slangc IR_Score_Visualization.slang -entry main -target spirv -o IR_Scoring_Visualization.spv -fvk-use-scalar-layout
+
 slangc IR_Set_Replacment_Limits.slang -entry main -target spirv -o IR_Set_Replacment_Limits.spv -fvk-use-scalar-layout
 
 

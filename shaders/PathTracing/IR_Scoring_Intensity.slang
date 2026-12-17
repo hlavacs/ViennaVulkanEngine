@@ -82,11 +82,11 @@ void main(uint3 threadId: SV_DispatchThreadID) {
     float intensitsy = max(length(vplRadianceCache[launchID.x].radiance) / nearestPDFs[launchID.x], 0.0);
     uint instensityInt = asuint(intensitsy);
 
-    /*
+    
     if (inMetrics[launchID.x].inUse <= 0) {
         instensityInt = 0;
     }
-        */
+        
 
     if (replacmentMethode == 0) {
         score[launchID.x] = instensityInt;

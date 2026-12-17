@@ -33,6 +33,7 @@ namespace vve {
         delete mortonCodeDescriptors;
         delete pdfEstimationDescriptors;
         delete scoringDescriptors;
+        delete scoringVisualizationDescriptors;
         delete limitDescriptors;
         delete sortDescriptorsAB;
         delete sortDescriptorsBA;
@@ -50,6 +51,7 @@ namespace vve {
         InstantRadiosityNaiveSampling->freeResources();
         vplGenerationRandomReplacment->freeResources();
         combinePass->freeResources();
+        scoringVisualization->freeResources();
         reprojectionPass->freeResources();
         restir_temporal->freeResources();
         restir_spatial->freeResources();
@@ -467,6 +469,24 @@ namespace vve {
         scoringDescriptors->addDescriptorInput(pdfNearest->getDescriptorInput(7, VK_SHADER_STAGE_COMPUTE_BIT));
 
         scoringDescriptors->finalize();
+    }
+
+    void RendererRayTraced::createScoringVisualizationDescriptors() {
+        scoringVisualizationDescriptors = new DescriptorManager(device);
+
+        PerFrameDescriptorPlacment* uniformBufferDescriptors = getUniformBufferDescriptorInput(0, VK_SHADER_STAGE_COMPUTE_BIT);
+        scoringVisualizationDescriptors->addDescriptorInput(uniformBufferDescriptors);
+
+        scoringVisualizationDescriptors->addDescriptorInput(scoringMetrics->getDescriptorInput(1, VK_SHADER_STAGE_COMPUTE_BIT));
+
+        scoringVisualizationDescriptors->addDescriptorInput(reservoirIR_B->getDescriptorInput(2, VK_SHADER_STAGE_COMPUTE_BIT));
+        scoringVisualizationDescriptors->addDescriptorInput(RtTarget->getDescriptorInput(3, VK_SHADER_STAGE_COMPUTE_BIT));
+
+        scoringVisualizationDescriptors->addDescriptorInput(vplCacheShading->getDescriptorInput(4, VK_SHADER_STAGE_COMPUTE_BIT));
+
+        scoringVisualizationDescriptors->addDescriptorInput(pdfNearest->getDescriptorInput(5, VK_SHADER_STAGE_COMPUTE_BIT));
+
+        scoringVisualizationDescriptors->finalize();
     }
 
     void RendererRayTraced::createLimitDescriptors() {
@@ -982,6 +1002,12 @@ namespace vve {
         scoring = new PipelineFilter(device, physicalDevice, commandManager, scoringDescriptors, vplCacheSize, VkExtent2D(16, 16), "shaders/PathTracing/IR_Scoring.spv", VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
         scoring->initComputePipeline();
 
+        createScoringVisualizationDescriptors();
+
+        scoringVisualization = new PipelineFilter(device, physicalDevice, commandManager, scoringVisualizationDescriptors, swapchain->getExtent(), VkExtent2D(16, 16), "shaders/PathTracing/IR_Scoring_Visualization.spv", VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
+        scoringVisualization->bindRenderTarget(RtTarget);
+        scoringVisualization->initComputePipeline();
+
         createLimitDescriptors();
 
         limitCalculation = new PipelineFilter(device, physicalDevice, commandManager, limitDescriptors, vplCacheSize, VkExtent2D(16, 16), "shaders/PathTracing/IR_Set_Replacment_Limits.spv", VK_PIPELINE_STAGE_RAY_TRACING_SHADER_BIT_KHR);
@@ -1108,6 +1134,7 @@ namespace vve {
 
         rtTargetsDescriptors->update();
         combinePassDescriptors->update();
+        scoringVisualizationDescriptors->update();
         reprojectionPassDescriptors->update();
         restir_temporal_descriptors->update();
         restir_spatial_descriptors->update();
@@ -1131,6 +1158,7 @@ namespace vve {
         restir_IR_spatial->setExtent(swapchain->getExtent());
 
         combinePass->setExtent(swapchain->getExtent());
+        scoringVisualization->setExtent(swapchain->getExtent());
         reprojectionPass->setExtent(swapchain->getExtent());
 
 
@@ -1246,7 +1274,11 @@ namespace vve {
                 restir_IR_temporal->recordCommandBuffer(currentFrame);
                 restir_IR_spatial->recordCommandBuffer(currentFrame);
 
-                scoring->recordCommandBuffer(currentFrame);
+                if (m_renderSettings().useScoreVisualization) {
+                    scoringVisualization->recordCommandBuffer(currentFrame);
+                }
+
+                scoring->recordCommandBuffer(currentFrame); 
 
                 histogramPiplineAB->recordCommandBuffer(currentFrame, &pushConstants1);
                 sortPiplineAB->recordCommandBuffer(currentFrame, &pushConstants1);
@@ -1488,6 +1520,7 @@ namespace vve {
             mortonCodeDescriptors->destroyDescriptorSets();
             pdfEstimationDescriptors->destroyDescriptorSets();
             scoringDescriptors->destroyDescriptorSets();
+            scoringVisualizationDescriptors->destroyDescriptorSets();
             limitDescriptors->destroyDescriptorSets();
         }
 
@@ -1504,6 +1537,7 @@ namespace vve {
             mortonCodeDescriptors->update();
             pdfEstimationDescriptors->update();
             scoringDescriptors->update();
+            scoringVisualizationDescriptors->update();
             limitDescriptors->update();
         }
 
