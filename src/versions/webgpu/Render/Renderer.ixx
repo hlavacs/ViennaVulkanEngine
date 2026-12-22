@@ -108,6 +108,8 @@ export namespace vve::webgpu {
 		inline constexpr std::uint32_t unlit{1U};
 		inline constexpr std::uint32_t sky{2U};
 		inline constexpr std::uint32_t sprite{4U};
+		inline constexpr std::uint32_t foliage{32U}; ///< Flexible canopy.
+		inline constexpr std::uint32_t grass{64U}; ///< Thin meadow material.
 		inline constexpr std::uint32_t water{8U};
 	} // namespace objectFlag
 
@@ -245,6 +247,7 @@ export namespace vve::webgpu {
 	private:
 		/// @brief One resolved visible instance of the current window frame.
 		struct DrawItem {
+			std::uint32_t blades{}; ///< Number of GPU ribbon copies, zero for an ordinary draw.
 			const GpuMesh *mesh{};
 			std::uint32_t object{};     ///< Index into this frame's GpuObject buffer, passed as the first instance.
 			std::uint32_t material{};   ///< Dense material slot, selecting its texture bind group.

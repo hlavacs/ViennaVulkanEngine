@@ -76,6 +76,8 @@ export namespace vve::simple {
 		bool unlit{false};														///< True when this instance bypasses lighting.
 		bool sky{false};															///< True for the internal skybox, drawn around the camera.
 		bool sprite{false};														///< True for a camera-facing blended quad.
+		bool foliage{}; ///< Animate and transmit sunlight through this canopy.
+		std::uint32_t grass_blades{}; ///< Instance count for a procedural clump, zero on regular geometry.
 		Vec4 waves{}; ///< Water height, wavelength, angular speed and enabled flag.
 		Scalar opacity{one()};													///< Object alpha multiplied with the material alpha.
 		std::shared_ptr<const RenderTerrain> terrain{};					///< Height grid drawn by the tessellation pipelines; empty for ordinary meshes.

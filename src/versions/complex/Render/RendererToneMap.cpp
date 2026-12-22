@@ -91,7 +91,7 @@ namespace vve::complex {
 	}
 	/// @brief Validate settings and every live output before committing; capability failure preserves the selection.
 	auto ForwardRenderer::setToneMapping(ToneMapping settings) -> std::expected<void, Error> {
-		if ((settings.op != ToneMappingOperator::none && settings.op != ToneMappingOperator::khronos_neutral) ||
+		if ((settings.op != ToneMappingOperator::none && settings.op != ToneMappingOperator::khronos_neutral && settings.op != ToneMappingOperator::agx) ||
 			!std::isfinite(settings.exposure) || settings.exposure <= 0) { return std::unexpected(Error::invalid_argument); }
 		if (settings.op != ToneMappingOperator::none) {
 			for (const auto &target : targets) {
@@ -316,13 +316,13 @@ namespace vve::complex {
 		const VkViewport viewport{0, 0, float(target.swapchain.extent.width), float(target.swapchain.extent.height), 0, 1};
 		const VkRect2D scissor{.extent = target.swapchain.extent};
 		recordedPassOrder.push_back(neutral ? RecordedPass::tone_mapping : RecordedPass::output_identity);
-		debugLabels.begin(command, neutral ? "Khronos PBR Neutral" : "SMAA clamped identity", DebugLabelKind::post);
+		debugLabels.begin(command, toneMapping_.op == ToneMappingOperator::agx ? "AgX" : neutral ? "Khronos PBR Neutral" : "SMAA clamped identity", DebugLabelKind::post);
 		vkCmdBeginRendering(command, &rendering);
 		vkCmdSetViewport(command, 0, 1, &viewport); vkCmdSetScissor(command, 0, 1, &scissor);
 		vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_GRAPHICS, target.toneMapPipeline.pipeline);
 		vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_GRAPHICS, target.toneMapPipelineLayout, 0, 1, &target.toneMapSet, 0, nullptr);
 		const std::array<std::uint32_t, 3> push{std::bit_cast<std::uint32_t>(float(toneMapping_.exposure)),
-			unsigned(!smaaEnabled() && (target.swapchain.imageFormat == VK_FORMAT_B8G8R8A8_UNORM || target.swapchain.imageFormat == VK_FORMAT_R8G8B8A8_UNORM)), unsigned(neutral)};
+			unsigned(!smaaEnabled() && (target.swapchain.imageFormat == VK_FORMAT_B8G8R8A8_UNORM || target.swapchain.imageFormat == VK_FORMAT_R8G8B8A8_UNORM)), static_cast<std::uint32_t>(toneMapping_.op)};
 		vkCmdPushConstants(command, target.toneMapPipelineLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), push.data());
 		vkCmdDraw(command, 3, 1, 0, 0);
 		vkCmdEndRendering(command);

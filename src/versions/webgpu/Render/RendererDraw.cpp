@@ -16,6 +16,14 @@ import VVEngine.WebGPU.Scene;
 namespace vve::webgpu {
 
 	namespace {
+		/// Allow for ribbon rotation and a gust at the tip of a metre-scale blade.
+		[[nodiscard]] Bounds meadowBounds(Bounds box) {
+			const Vec3 margin{.65F, .25F, .65F};
+			box.minimum.value = subtract(box.minimum.value, margin);
+			box.maximum.value = add(box.maximum.value, margin);
+			return box;
+		}
+
 		constexpr std::uint32_t passStride{256U}; ///< Dynamic offset of one shadow matrix index in the pass buffer.
 
 		/// @brief Encloses an affine-transformed mesh, including rotations and negative/nonuniform scales.
@@ -116,10 +124,11 @@ namespace vve::webgpu {
 				const auto culling = materials_[material->second].sidedness == VVE_MATERIAL_DOUBLE_SIDED ? 2U : mirrored ? 1U : 0U;
 				const bool transparent = blended || instance.opacity < one() || instance.sprite;
 				const std::uint32_t flags{(instance.unlit ? objectFlag::unlit : 0U) | (instance.sky ? objectFlag::sky : 0U) |
+					(instance.foliage ? objectFlag::foliage : 0U) | (instance.grass_blades ? objectFlag::grass : 0U) |
 					(instance.sprite ? objectFlag::sprite : 0U) | (instance.waves.w != zero() ? objectFlag::water : 0U)};
 				const Vec3 position{instance.world_transform[3][0], instance.world_transform[3][1], instance.world_transform[3][2]};
-				DrawItem item{.culling = culling, .worldBounds = instance.sky ? Bounds{} : instance.sprite ? spriteBounds(mesh->second.localBox, instance.world_transform)
-						: worldBounds(mesh->second.localBox, instance.world_transform),
+				DrawItem item{.blades = instance.grass_blades, .culling = culling, .worldBounds = instance.sky ? Bounds{} : instance.sprite ? spriteBounds(mesh->second.localBox, instance.world_transform)
+						: worldBounds((instance.grass_blades || instance.foliage) ? meadowBounds(mesh->second.localBox) : mesh->second.localBox, instance.world_transform),
 					.castsShadow = instance.casts_shadow && !transparent && !instance.sky, .sky = instance.sky, .transparent = transparent,
 					.distance = lengthSquared(subtract(position, eye))};
 				if (instance.waves.w != zero() && item.worldBounds.valid) {
@@ -178,7 +187,8 @@ namespace vve::webgpu {
 				wgpuRenderPassEncoderSetIndexBuffer(pass, item.mesh->indices, WGPUIndexFormat_Uint32, 0U, WGPU_WHOLE_SIZE);
 				boundMesh = item.mesh;
 			}
-			wgpuRenderPassEncoderDrawIndexed(pass, item.mesh->indexCount, 1U, 0U, 0, item.object);
+			wgpuRenderPassEncoderDrawIndexed(pass, item.mesh->indexCount, item.blades ? item.blades : 1U, 0U, 0,
+				16U * item.object + (item.blades ? 1U : 0U)); // Low nibble is the blade, zero for regular objects.
 		};
 		bool blending{};
 		for (const auto &item : items) {
@@ -230,7 +240,7 @@ namespace vve::webgpu {
 		}
 		gpu.write(frameBuffer_, 0U, &frameUniforms_, sizeof(FrameUniforms));
 		const std::array<std::uint32_t, 4> output{std::bit_cast<std::uint32_t>(static_cast<float>(toneMapping_.exposure)),
-			toneMapping_.op == ToneMappingOperator::khronos_neutral ? 1U : 0U, 0U, 0U};
+			static_cast<std::uint32_t>(toneMapping_.op), 0U, 0U};
 		gpu.write(outputSettings_, 0U, output.data(), sizeof(output));
 		const auto items = collectItems(target);
 		updateLightingGroup();

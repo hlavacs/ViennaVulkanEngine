@@ -80,6 +80,16 @@ namespace vve::simple {
 		return {};
 	}
 
+	/// @brief Enables wind and thin-leaf light transmission for a canopy mesh rooted at its local origin.
+	auto RenderSystem::setObjectFoliage(RenderObjectHandle handle, bool foliage) -> std::expected<void, Error> {
+		const auto instance = findRenderObject(handle);
+		if (!instance) { return std::unexpected(Error::missing_object); }
+		auto *scene_instance = scene_.findInstance(*instance);
+		if (scene_instance == nullptr) { return std::unexpected(Error::missing_object); }
+		scene_instance->foliage = foliage;
+		return {};
+	}
+
 	/// @brief Sets whether one live render object is drawn.
 	auto RenderSystem::setObjectVisible(RenderObjectHandle handle, bool visible) -> std::expected<void, Error> {
 		const auto instance = findRenderObject(handle);

@@ -71,7 +71,7 @@ namespace vve::webgpu {
 
 	/// @brief Validates and stores the display transform for the next frame.
 	auto ForwardRenderer::setToneMapping(ToneMapping settings) -> std::expected<void, Error> {
-		if ((settings.op != ToneMappingOperator::none && settings.op != ToneMappingOperator::khronos_neutral) ||
+		if ((settings.op != ToneMappingOperator::none && settings.op != ToneMappingOperator::khronos_neutral && settings.op != ToneMappingOperator::agx) ||
 			!std::isfinite(settings.exposure) || settings.exposure <= 0) { return std::unexpected(Error::invalid_argument); }
 		toneMapping_ = settings;
 		return {};

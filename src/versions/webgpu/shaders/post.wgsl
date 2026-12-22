@@ -36,6 +36,23 @@ fn neutral(input: vec3f) -> vec3f {
     return mix(color, vec3f(newPeak), g);
 }
 
+// SDR AgX approximation. Rec.709 / inset and outset coefficients rounded
+// from Godot's tonemap.glsl. See https://allenwp.com/blog/2025/05/29/allenwp-tonemapping-curve/
+// The two segments share a tangent at 18% grey. White rolls off near 16.
+fn agx(rgb: vec3f) -> vec3f {
+    let c = vec3f(dot(rgb,vec3f(.544815,.373787,.081398)),
+                      dot(rgb,vec3f(.140417,.754138,.105445)),
+                      dot(rgb,vec3f(.088810,.178872,.732318)));
+    let toe = pow(min(c,vec3f(.18)),vec3f(1.25));
+    let low = toe / (toe + 0.5341116);
+    let h = max(c - 0.18, vec3f(0.0));
+    let high = saturate(0.18 + (1.025 * h) * (1.0 + h / 312.9) / (1.0 + 1.25 * h));
+    let mapped = select(high,low,c < vec3f(.18));
+    return saturate(vec3f(dot(mapped,vec3f(1.964887,-.855988,-.108899)),
+                           dot(mapped,vec3f(-.299313,1.326398,-.027085)),
+                           dot(mapped,vec3f(-.164353,-.238184,1.402537))));
+}
+
 fn srgb(value: f32) -> f32 {
     return select(1.055 * pow(value, 1.0 / 2.4) - 0.055, 12.92 * value, value <= 0.0031308);
 }
@@ -45,7 +62,11 @@ fn srgb(value: f32) -> f32 {
 fn outputMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
     let pixel = textureLoad(source, vec2i(position.xy), 0);
     var color = saturate(pixel.rgb);
-    if (settings.neutral != 0u) { color = saturate(neutral(vec3f(exposed(pixel.r), exposed(pixel.g), exposed(pixel.b)))); }
+    if (settings.neutral != 0u) {
+        let scene = vec3f(exposed(pixel.r), exposed(pixel.g), exposed(pixel.b));
+        if (settings.neutral == 2u) { color = agx(scene); }
+        else { color = saturate(neutral(scene)); }
+    }
     return vec4f(srgb(color.r), srgb(color.g), srgb(color.b), 1.0);
 }
 

@@ -45,7 +45,7 @@ namespace vve::simple {
 	}
 
 	auto ForwardRenderer::setToneMapping(ToneMapping settings) -> std::expected<void, Error> {
-        if ((settings.op != ToneMappingOperator::none && settings.op != ToneMappingOperator::khronos_neutral) ||
+        if ((settings.op != ToneMappingOperator::none && settings.op != ToneMappingOperator::khronos_neutral && settings.op != ToneMappingOperator::agx) ||
             !std::isfinite(settings.exposure) || settings.exposure <= 0) { return std::unexpected(Error::invalid_argument); }
         if (settings.op != ToneMappingOperator::none) { return std::unexpected(Error::unsupported_feature); }
         toneMapping_ = settings;

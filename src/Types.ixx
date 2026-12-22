@@ -274,7 +274,8 @@ export namespace vve {
 	/// @brief Optional display transform, applied after any explicitly configured vvppl chain.
 	enum class ToneMappingOperator {
 		none, ///< Retains the legacy output path, with no additional GPU resources or passes.
-		khronos_neutral ///< Khronos PBR Neutral, with exposure applied before compression.
+		khronos_neutral, ///< Khronos PBR Neutral, with exposure applied before compression.
+		agx ///< Wide-gamut AgX approximation with an SDR shoulder and a soft toe.
 	};
 	/// @brief Runtime display settings; positive finite exposure is required even when the operator is none.
 	struct ToneMapping {
@@ -428,6 +429,11 @@ export namespace vve {
 		LinearColor color{.value = oneVec3()};								///< Linear RGB surface color.
 		std::filesystem::path base_color_texture{};					///< Optional base-color texture; empty means none.
 		Transform transform{};													///< Local or world-space placement.
+		/// Optional GPU meadow. Supply one tapered ribbon per clump, with one
+		/// local root (xyz) and length fraction (w, 0 to 1) per vertex.
+		/// 1..8 blades share that ribbon. Zero leaves standard meshes unchanged.
+		std::uint32_t grass_blades{};
+		Vector<Vec4> grass_roots{};
 	};
 
 	/// @brief Height-dependent haze and optional distant mist. Distances use world units, colours are linear.

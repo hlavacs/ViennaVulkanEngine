@@ -162,6 +162,8 @@ float cloudDensity(float3 p, bool detail)
     const float3 q = (p + float3(frame.cloudWind.x, 0.0, frame.cloudWind.y)) / 1500.0;
     // Large cloud fields, single clouds and their lumps; flat bases and rounded tops.
     float shape = 0.5 * valueNoise(q * 0.2) + 0.33 * valueNoise(q * 0.9) + 0.17 * valueNoise(q * 2.3);
+    // Dense columns build high turrets, thinner banks break up earlier.
+    shape -= 0.14 * smoothstep(0.38, 0.98, layer) * (1.0 - smoothstep(0.42, 0.76, shape));
     if (detail) shape -= 0.12 * valueNoise(q * 7.0) * (1.0 - layer);
     const float profile = saturate(layer * 10.0) * saturate((1.0 - layer) / (1.0 - lerp(0.3, 0.8, coverage)));
     return saturate((shape * profile - (1.0 - coverage) * 0.75) * 4.0) * coverage;
@@ -194,7 +196,9 @@ float4 marchClouds(float3 eye, float3 dir, float maxDistance, float3 skyBehind, 
         for (uint j = 1; j <= 4; ++j) lightDepth += cloudDensity(p + sun * (50.0 * float(j * j)), false) * 50.0 * float(2 * j - 1);
         lightDepth *= frame.cloudLayer.w;
         // Direct light, then light scattered many times, which keeps cloud bases and overcast skies grey rather than black.
-        const float3 scattered = sunlight * (phase * exp(-lightDepth) + 1.5 * diffuseTransmission(lightDepth) / (4.0 * kPi)) +
+        const float3 scattered = sunlight * (phase * exp(-lightDepth)
+            + (0.92 * diffuseTransmission(lightDepth) + 0.41 * exp(-0.39 * lightDepth)
+            + 0.17 * exp(-0.14 * lightDepth)) / (4.0 * kPi)) +
             above * (0.4 + 0.6 * saturate((p.y - frame.cloudLayer.x) / frame.cloudLayer.y));
         const float absorbed = transmittance * (1.0 - exp(-density * frame.cloudLayer.w * dt));
         light += absorbed * scattered;

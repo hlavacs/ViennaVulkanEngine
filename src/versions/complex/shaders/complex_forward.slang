@@ -90,6 +90,7 @@ struct GpuMaterial
 
 struct VertexInput
 {
+    uint blade : SV_VulkanInstanceID;
     [[vk::location(0)]] float3 position : POSITION;  ///< Object-local vertex position.
     [[vk::location(1)]] float3 normal   : NORMAL0;   ///< Object-local normal; zero means "use the face normal".
     [[vk::location(2)]] float2 texCoord : TEXCOORD0; ///< First texture coordinate, v pointing up in the image.
@@ -267,8 +268,40 @@ float3 applyAtmosphere(float3 color, float3 worldPos)
 }
 
 /// @brief Ordinary helper shared by vertex entry points; avoids Slang entry-point calls in generated SPIR-V.
+VertexInput meadowVertex(VertexInput v)
+{
+    if (v.blade == 0) {
+        if ((object.flags & 32u) != 0) {
+            float3 foot = mul(object.model, float4(0,0,0,1)).xyz;
+            float reach = smoothstep(0.1,2.8,length(v.position.xz)) * smoothstep(0.0,1.8,v.position.y);
+            float phase = frame.fogHeightTime.z * 0.91 - dot(foot.xz,float2(0.091,0.054));
+            float limb = dot(v.position,float3(0.71,-0.35,-0.46));
+            float flex = sin(phase * 2.0 + limb);
+            float fine = sin(phase * 5.0 + limb * 2.2 + v.texCoord.y);
+            float2 motion = float2(0.053,0.036)*flex + float2(-0.018,0.024)*fine*reach;
+            v.position += float3(motion.x,0.009*flex,motion.y)*reach;
+        }
+        return v;
+    }
+    float3 root = v.tangent.xyz;
+    float t = v.tangent.w;
+    float k = float(v.blade - 1);
+    float angle = k * 2.399963;
+    float2x2 turn = float2x2(cos(angle), -sin(angle), sin(angle), cos(angle));
+    float3 delta = v.position - root;
+    float size = 0.78 + 0.42 * frac(k * 0.618034 + 0.51);
+    float phase = frame.fogHeightTime.z * 0.91 - dot(root.xz, float2(0.091, 0.054));
+    float wind = 0.026 + 0.071*sin(phase) + 0.021*sin(phase*3.0 + k);
+    v.position.xz = root.xz + mul(turn,delta.xz) * size + float2(1.0,0.54) * (delta.y*t*wind);
+    v.position.y = root.y + delta.y*size;
+    v.normal.xz = mul(turn,v.normal.xz);
+    v.tangent = 0;
+    return v;
+}
+
 VertexOutput transformVertex(VertexInput input)
 {
+    input = meadowVertex(input);
     VertexOutput output;
     // The sky follows the camera's rotation only and lies just inside the far plane; the fragment stage gets its direction.
     if ((object.flags & kSkyFlag) != 0) {
@@ -312,6 +345,7 @@ VertexOutput vertexMain(VertexInput input)
 /// @brief Shared animated shadow position, callable without entry-point interface lowering.
 float4 shadowPosition(VertexInput input)
 {
+    input = meadowVertex(input);
     float4 worldPosition = mul(object.model, float4(input.position, 1.0));
     if ((object.flags & kWaterFlag) != 0) worldPosition.y += oceanWave(worldPosition.xz).x;
     return mul(frame.shadowViewProjs[object.shadowMatrixIndex], worldPosition); ///< Shadows follow the same animated surface.
@@ -561,6 +595,13 @@ GBufferOutput evaluateSurface(FragmentInput input, out float alpha)
     GBufferOutput result;
     result.baseRoughness = float4(baseColor, roughness);
     result.normalMetalness = float4(normal, metalness);
+    // Thin leaves transmit a fraction of the incident sky and sun.
+    if ((object.flags & 96u) != 0 && frame.activeDirectionalLightCount > 0) {
+        float4 sun = frame.directionalLightColorIntensities[0];
+        float back = saturate(dot(viewDir,frame.directionalLightDirections[0].xyz));
+        float leaf = (object.flags & 32u) != 0 ? 0.109 : 0.045;
+        emissive += result.baseRoughness.rgb * sun.rgb * (leaf * sun.w * ambientOcclusion * (0.63 + back*back));
+    }
     result.emissiveFlags = float4(emissive, ambientOcclusion + 2.0 * float(object.flags & (kUnlitFlag | kWaterFlag)));
     return result;
 }

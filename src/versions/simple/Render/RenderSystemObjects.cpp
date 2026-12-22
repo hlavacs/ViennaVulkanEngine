@@ -234,11 +234,16 @@ namespace vve::simple {
 	}
 
 	/// @brief Reuses a primitive material while its colour/texture entry still belongs to the scene.
-	auto RenderSystem::acquirePrimitiveMaterial(LinearColor color, RenderTextureIndex texture) -> RenderMaterialHandle {
-		const auto key = std::pair{std::array{color.value.x, color.value.y, color.value.z}, texture};
+	auto RenderSystem::acquirePrimitiveMaterial(LinearColor color, RenderTextureIndex texture, bool grass) -> RenderMaterialHandle {
+		const auto key = std::pair{std::array{color.value.x, color.value.y, color.value.z}, std::pair{texture, grass}};
 		auto &material = primitive_materials_[key];
 		if (scene_.findMaterial(material) == nullptr) {
-			material = scene_.addMaterial({.base_color = color, .base_color_texture_index = texture});
+			RenderMaterial surface{.base_color = color, .base_color_texture_index = texture};
+			if (grass) {
+				surface.double_sided = true;
+				surface.roughness = static_cast<Scalar>(.91);
+			}
+			material = scene_.addMaterial(surface);
 			renderer_.markMaterialsDirty();
 		}
 		return material;
@@ -313,6 +318,11 @@ namespace vve::simple {
 	/// @brief Adds a mesh built by game code; it gets its own geometry and a shared plain material.
 	auto RenderSystem::addMesh(MeshDescriptor mesh) -> std::expected<RenderObjectHandle, Error> {
 		const auto count = mesh.positions.size();
+		if (mesh.grass_blades > 8U || mesh.grass_roots.size() != (mesh.grass_blades ? count : 0U) ||
+			std::ranges::any_of(mesh.grass_roots, [](const Vec4 &root) {
+				return !std::isfinite(root.x) || !std::isfinite(root.y) || !std::isfinite(root.z) ||
+					!(root.w >= zero() && root.w <= one());
+			})) { return std::unexpected(Error::invalid_argument); }
 		const auto finite = [](const Vec3 &value) { return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z); };
 		if (count < 3U || mesh.indices.empty() || mesh.indices.size() % 3U != 0U || !std::ranges::all_of(mesh.positions, finite) ||
 			std::ranges::any_of(mesh.indices, [count](std::uint32_t index) { return index >= count; }) ||
@@ -330,11 +340,13 @@ namespace vve::simple {
 		for (std::size_t index{}; index < count; ++index) {
 			(*vertices)[index] = RenderVertex{.position = mesh.positions[index],
 				.normal = mesh.normals.empty() ? zeroVec3() : mesh.normals[index], .uv = mesh.uvs.empty() ? Vec2{} : mesh.uvs[index]};
+			if (mesh.grass_blades) { (*vertices)[index].tangent = mesh.grass_roots[index]; }
 		}
-		const auto material = acquirePrimitiveMaterial(mesh.color, texture);
+		const auto material = acquirePrimitiveMaterial(mesh.color, texture, mesh.grass_blades != 0U);
 		const auto render_mesh = scene_.addMesh(std::move(vertices), std::move(mesh.indices));
 		auto instance = scene_.addInstance(render_mesh, material, mesh.transform, detail::modelMatrix(mesh.transform));
 		if (!instance) { return std::unexpected(instance.error()); }
+		scene_.findInstance(*instance)->grass_blades = mesh.grass_blades;
 		return registerRenderObject(*instance);
 	}
 
@@ -518,7 +530,7 @@ namespace vve::simple {
 		if (current == nullptr) { return std::unexpected(Error::missing_object); }
 		const auto old_material = instance->material;
 		const bool shadowChange = instance->casts_shadow && current->alpha_mode != AlphaMode::opaque; // Replacing mask/blend with a plain material changes shadow geometry.
-		instance->material = acquirePrimitiveMaterial(color.value_or(current->base_color), texture.value_or(current->base_color_texture_index));
+		instance->material = acquirePrimitiveMaterial(color.value_or(current->base_color), texture.value_or(current->base_color_texture_index), instance->grass_blades != 0U);
 		if (instance->material != old_material) { releaseUnused(instance->mesh, old_material); }
 		return {};
 	}

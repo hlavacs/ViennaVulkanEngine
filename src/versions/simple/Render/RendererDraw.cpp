@@ -19,6 +19,7 @@ namespace vve::simple {
 	namespace {
 		/// @brief Resolved mesh, material and object state reused by every scene pass in one window frame.
 		struct DrawItem {
+			std::uint32_t blades{}; ///< Number of GPU ribbon copies, zero for an ordinary draw.
 			const VulkanMesh *mesh{};       ///< Stable GPU mesh owner shared by all its instances.
 			VkBuffer vertices{};            ///< Static vertices or this window's completed dynamic slot.
 			ObjectPushConstants object{};   ///< Model, material slot, flags and opacity passed to the shader.
@@ -29,6 +30,14 @@ namespace vve::simple {
 			bool terrain{};                 ///< Tessellated height grid, drawn first with the terrain pipelines.
 			Scalar distance{};              ///< Squared camera distance; transparent items draw far to near.
 		};
+		/// Allow for ribbon rotation and a gust at the tip of a metre-scale blade.
+		[[nodiscard]] Bounds meadowBounds(Bounds box) {
+			const Vec3 margin{.65F, .25F, .65F};
+			box.minimum.value = subtract(box.minimum.value, margin);
+			box.maximum.value = add(box.maximum.value, margin);
+			return box;
+		}
+
 
 		/// @brief Encloses an affine-transformed mesh, including rotations and negative/nonuniform scales.
 		[[nodiscard]] Bounds worldBounds(const Bounds &box, const Mat4 &model) {
@@ -390,6 +399,7 @@ namespace vve::simple {
 				const Vec3 position{instance.world_transform[3][0], instance.world_transform[3][1], instance.world_transform[3][2]};
 				const bool terrain{instance.terrain != nullptr};
 				const std::uint32_t flags{(instance.unlit ? objectFlag::unlit : 0U) | (instance.sky ? objectFlag::sky : 0U) |
+					(instance.foliage ? objectFlag::foliage : 0U) | (instance.grass_blades ? objectFlag::grass : 0U) |
 					(instance.sprite ? objectFlag::sprite : 0U) | (instance.waves.w != zero() ? objectFlag::water : 0U) | (terrain ? objectFlag::terrain : 0U)};
 				const bool transparent{!terrain && (blendedMaterial || instance.opacity < one() || instance.sprite)};
 				Vec4 waves{instance.waves};
@@ -400,11 +410,11 @@ namespace vve::simple {
 					waves = Vec4{static_cast<Scalar>(offset->second), static_cast<Scalar>(instance.terrain->columns),
 						static_cast<Scalar>(instance.terrain->rows), instance.terrain->cell_size};
 				}
-				items.push_back({.mesh = &mesh,
+				items.push_back({.blades = instance.grass_blades, .mesh = &mesh,
 					.vertices = dynamic == target.dynamicVertices.end() ? mesh.vertexBuffer.buffer : dynamic->second.first[frameIndex].buffer,
 					.object = {.model = instance.world_transform, .materialIndex = material->second, .flags = flags, .opacity = instance.opacity, .waves = waves},
 					.worldBounds = instance.sky ? Bounds{} : instance.sprite ? spriteBounds(mesh.localBox, instance.world_transform) // Invalid bounds are never culled.
-						: worldBounds(mesh.localBox, instance.world_transform),
+						: worldBounds((instance.grass_blades || instance.foliage) ? meadowBounds(mesh.localBox) : mesh.localBox, instance.world_transform),
 					.castsShadow = instance.casts_shadow && !transparent && !instance.sky, .sky = instance.sky, .transparent = transparent,
 					.terrain = terrain, .distance = lengthSquared(subtract(position, eye))});
 				if (instance.waves.w != zero() && items.back().worldBounds.valid) {
@@ -442,7 +452,7 @@ namespace vve::simple {
 				auto pushConstants = item.object;
 				pushConstants.shadowMatrixIndex = shadowMatrixIndex;
 				vkCmdPushConstants(commandBuffer, pipelineLayout.pipelineLayout, objectPushConstantStages, 0U, sizeof(ObjectPushConstants), &pushConstants);
-				vkCmdDrawIndexed(commandBuffer, item.mesh->indexCount, 1U, 0U, 0, 0U);
+				vkCmdDrawIndexed(commandBuffer, item.mesh->indexCount, item.blades ? item.blades : 1U, 0U, 0, item.blades ? 1U : 0U);
 			};
 			// Bound mesh state survives dynamic-rendering boundaries and pipeline changes.
 			for (const auto &item : items) {

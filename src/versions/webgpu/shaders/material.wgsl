@@ -31,8 +31,45 @@ fn worldPosition(input: VertexInput, object: GpuObject) -> vec4f {
     return position;
 }
 
+// Every pass decodes the same draw and synthesizes identical shadow geometry.
+fn meadowVertex(raw: VertexInput) -> VertexInput {
+    var v = raw;
+    v.object = raw.object >> 4u;
+    let blade = raw.object & 15u;
+    if (blade == 0u) {
+        let obj = objects[v.object];
+        if ((obj.flags & 32u) != 0u) {
+            let foot = obj.model[3].xyz;
+            let reach = smoothstep(0.1, 2.8, length(v.position.xz)) * smoothstep(0.0, 1.8, v.position.y);
+            let phase = frame.fogHeightTime.z * 0.91 - dot(foot.xz,vec2f(0.091,0.054));
+            let limb = dot(v.position,vec3f(0.71,-0.35,-0.46));
+            let flex = sin(phase * 2.0 + limb);
+            let fine = sin(phase * 5.0 + limb * 2.2 + v.texCoord.y);
+            let motion = vec2f(0.053,0.036)*flex + vec2f(-0.018,0.024)*fine*reach;
+            v.position += vec3f(motion.x, 0.009*flex, motion.y)*reach;
+        }
+        return v;
+    }
+    let root = raw.tangent.xyz;
+    let t = raw.tangent.w;
+    let k = f32(blade - 1u);
+    let angle = k * 2.399963;
+    let turn = mat2x2f(cos(angle), sin(angle), -sin(angle), cos(angle));
+    let delta = v.position - root;
+    let size = 0.78 + 0.42 * fract(k * 0.618034 + 0.51);
+    let phase = frame.fogHeightTime.z * 0.91 - dot(root.xz, vec2f(0.091, 0.054));
+    let wind = 0.026 + 0.071*sin(phase) + 0.021*sin(phase*3.0 + k);
+    let bend = turn * delta.xz * size + vec2f(1.0,0.54) * (delta.y*t*wind);
+    v.position = root + vec3f(bend.x, delta.y*size, bend.y);
+    let n = turn * v.normal.xz;
+    v.normal = vec3f(n.x,v.normal.y,n.y);
+    v.tangent = vec4f(0.0);
+    return v;
+}
+
 @vertex
-fn vertexMain(input: VertexInput) -> VertexOutput {
+fn vertexMain(raw: VertexInput) -> VertexOutput {
+    let input = meadowVertex(raw);
     let object = objects[input.object];
     var output: VertexOutput;
     output.object = input.object;
@@ -66,7 +103,8 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
 }
 
 @vertex
-fn shadowVertexMain(input: VertexInput) -> @builtin(position) vec4f {
+fn shadowVertexMain(raw: VertexInput) -> @builtin(position) vec4f {
+    let input = meadowVertex(raw);
     return toClip(frame.shadowViewProjs[passData.shadowMatrixIndex] * worldPosition(input, objects[input.object]));
 }
 
@@ -121,7 +159,15 @@ fn evaluateSurface(input: VertexOutput) -> Evaluated {
     normal = select(normal, -normal, dot(normal, viewDir) < 0.0);
     result.surface.baseRoughness = vec4f(baseColor, roughness);
     result.surface.normalMetalness = vec4f(normal, metalness);
-    result.surface.emissiveFlags = vec4f(emissive, ambientOcclusion + 2.0 * f32(object.flags & (kUnlitFlag | kWaterFlag)));
+    // Thin leaves transmit a fraction of the incident sky and sun.
+    var transmitted = vec3f(0.0);
+    if ((object.flags & 96u) != 0u && frame.activeDirectionalLightCount > 0u) {
+        let sun = frame.directionalLightColorIntensities[0];
+        let back = saturate(dot(viewDir,frame.directionalLightDirections[0].xyz));
+        let leaf = select(0.045,0.109,(object.flags & 32u) != 0u);
+        transmitted = baseColor * sun.rgb * (leaf * sun.w * ambientOcclusion * (0.63 + back*back));
+    }
+    result.surface.emissiveFlags = vec4f(emissive + transmitted, ambientOcclusion + 2.0 * f32(object.flags & (kUnlitFlag | kWaterFlag)));
     return result;
 }
 

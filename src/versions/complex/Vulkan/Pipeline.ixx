@@ -69,6 +69,8 @@ export namespace vve::complex {
 		inline constexpr std::uint32_t unlit{1U};  ///< Flat base colour without lighting.
 		inline constexpr std::uint32_t sky{2U};    ///< Skybox drawn around the camera at the far plane.
 		inline constexpr std::uint32_t sprite{4U}; ///< Quad turned towards the camera.
+		inline constexpr std::uint32_t foliage{32U}; ///< Flexible canopy.
+		inline constexpr std::uint32_t grass{64U}; ///< Thin meadow material.
 		inline constexpr std::uint32_t water{8U}; ///< Analytic world-space waves and water normals.
 		inline constexpr std::uint32_t terrain{VVE_OBJECT_TERRAIN_FLAG}; ///< Tessellated height grid; waves carries its height-buffer offset, size and spacing.
 	} // namespace objectFlag

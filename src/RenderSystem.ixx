@@ -282,6 +282,11 @@ export namespace vve {
 		[[nodiscard]] inline auto setObjectCastsShadow(RenderObjectHandle handle, bool casts_shadow) -> std::expected<void, Error> {
 			return impl_.setObjectCastsShadow(handle, casts_shadow);
 		}
+
+		/// @brief Enables wind and thin-leaf light transmission for a canopy mesh rooted at its local origin.
+		[[nodiscard]] inline auto setObjectFoliage(RenderObjectHandle handle, bool foliage) -> std::expected<void, Error> {
+			return impl_.setObjectFoliage(handle, foliage);
+		}
 		/// @brief Sets whether one render object is drawn in its flat base color without lighting.
 		[[nodiscard]] inline auto setObjectUnlit(RenderObjectHandle handle, bool unlit) -> std::expected<void, Error> {
 			return impl_.setObjectUnlit(handle, unlit);

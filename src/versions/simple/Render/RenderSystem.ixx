@@ -95,6 +95,9 @@ export namespace vve::simple {
 		// Object state, cameras, and lights mirrored into the renderer CPU scene (RenderSystemScene.cpp).
 		[[nodiscard]] auto setObjectUnlit(RenderObjectHandle handle, bool unlit)										-> std::expected<void, Error>;
 		[[nodiscard]] auto setObjectCastsShadow(RenderObjectHandle handle, bool casts_shadow)					-> std::expected<void, Error>;
+
+		/// @brief Enables wind and thin-leaf light transmission for a canopy mesh rooted at its local origin.
+		[[nodiscard]] auto setObjectFoliage(RenderObjectHandle handle, bool foliage)					-> std::expected<void, Error>;
 		[[nodiscard]] auto setObjectVisible(RenderObjectHandle handle, bool visible)									-> std::expected<void, Error>;
 		[[nodiscard]] auto objectVisible(RenderObjectHandle handle) const												-> std::expected<bool, Error>;
 		[[nodiscard]] auto setObjectOpacity(RenderObjectHandle handle, Scalar opacity)								-> std::expected<void, Error>;
@@ -254,7 +257,7 @@ export namespace vve::simple {
 		auto releaseUnused(RenderMeshHandle mesh, RenderMaterialHandle material)									-> void;
 		[[nodiscard]] auto setObjectLook(RenderObjectHandle handle, std::optional<LinearColor> color,
 			std::optional<RenderTextureIndex> texture)																	-> std::expected<void, Error>;
-		[[nodiscard]] auto acquirePrimitiveMaterial(LinearColor color, RenderTextureIndex texture = kNoTexture) -> RenderMaterialHandle;
+		[[nodiscard]] auto acquirePrimitiveMaterial(LinearColor color, RenderTextureIndex texture = kNoTexture, bool grass = false) -> RenderMaterialHandle;
 		[[nodiscard]] auto acquirePrimitiveMesh(PrimitiveShape shape, Vec3 minimum, Vec3 maximum,
 			Vec2 uv_scale = {1.0F, 1.0F}) -> RenderMeshHandle;
 		[[nodiscard]] auto updateCamera(WindowHandle window, std::optional<Camera> camera) -> std::expected<void, Error>;
@@ -281,7 +284,7 @@ export namespace vve::simple {
 		std::map<WindowHandle, Camera> pending_cameras_{};					///< Camera overrides waiting to move into their window targets.
 		std::unordered_map<MeshHandle, RenderMeshHandle, HandleHash<MeshHandle>> imported_render_meshes_{};	///< Imported mesh cache.
 		std::unordered_map<MaterialHandle, RenderMaterialHandle, HandleHash<MaterialHandle>> imported_render_materials_{};	///< Imported material cache.
-		std::map<std::pair<std::array<Scalar, 3>, RenderTextureIndex>, RenderMaterialHandle> primitive_materials_{}; ///< Materials keyed by colour and texture slot.
+		std::map<std::pair<std::array<Scalar, 3>, std::pair<RenderTextureIndex, bool>>, RenderMaterialHandle> primitive_materials_{}; ///< Materials keyed by colour and texture slot.
 		std::map<std::pair<PrimitiveShape, std::array<Scalar, 8>>, RenderMeshHandle> primitive_meshes_{}; ///< Meshes keyed by shape, local min/max extents and UV scale.
 		RenderMaterialHandle default_material_{}; ///< Shared fallback for imported meshes without a material.
 		RenderInstanceHandle sky_{};				///< Internal skybox instance; invalid without a skybox.

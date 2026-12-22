@@ -40,6 +40,23 @@ float3 neutral(float3 color) {
     return lerp(color, float3(newPeak), g);
 }
 
+// SDR AgX approximation. Rec.709 / inset and outset coefficients rounded
+// from Godot's tonemap.glsl. See https://allenwp.com/blog/2025/05/29/allenwp-tonemapping-curve/
+// The two segments share a tangent at 18% grey. White rolls off near 16.
+float3 agx(float3 rgb) {
+    float3 c = float3(dot(rgb,float3(.544815,.373787,.081398)),
+                      dot(rgb,float3(.140417,.754138,.105445)),
+                      dot(rgb,float3(.088810,.178872,.732318)));
+    float3 toe = pow(min(c,float3(.18)),float3(1.25));
+    float3 low = toe / (toe + 0.5341116);
+    float3 h = max(c - 0.18, float3(0.0));
+    float3 high = saturate(0.18 + (1.025 * h) * (1.0 + h / 312.9) / (1.0 + 1.25 * h));
+    float3 mapped = select(c < float3(.18),low,high);
+    return saturate(float3(dot(mapped,float3(1.964887,-.855988,-.108899)),
+                           dot(mapped,float3(-.299313,1.326398,-.027085)),
+                           dot(mapped,float3(-.164353,-.238184,1.402537))));
+}
+
 /// @brief Encode RGB exactly once on UNORM SRGB_NONLINEAR surfaces; alpha is never transfer-encoded.
 float srgb(float value) {
     return value <= 0.0031308 ? 12.92 * value : 1.055 * pow(value, 1.0 / 2.4) - 0.055;
@@ -49,7 +66,8 @@ float srgb(float value) {
 [shader("fragment")]
 float4 toneMapFragment(float4 position : SV_Position) : SV_Target {
     float4 pixel = source.Load(int3(int2(position.xy), 0));
-    float3 color = settings.neutral != 0 ? saturate(neutral(float3(exposed(pixel.r), exposed(pixel.g), exposed(pixel.b)))) : saturate(pixel.rgb);
+    float3 scene = float3(exposed(pixel.r), exposed(pixel.g), exposed(pixel.b));
+    float3 color = settings.neutral == 2 ? agx(scene) : settings.neutral == 1 ? saturate(neutral(scene)) : saturate(pixel.rgb);
     if (settings.encodeSrgb != 0) color = float3(srgb(color.r), srgb(color.g), srgb(color.b));
     return float4(color, pixel.a);
 }
