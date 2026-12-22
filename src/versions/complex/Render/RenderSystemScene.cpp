@@ -42,6 +42,8 @@ namespace vve::complex {
 	/// @brief Validates the physical sky before committing it; it is renderer state, so clearScene keeps it.
 	auto RenderSystem::setSky(SkySettings settings) -> std::expected<void, Error> {
 		const auto &s = settings;
+		if (!(s.cloud_shadow_strength >= 0 && s.cloud_shadow_strength <= 1 &&
+			s.sun_shadow_floor >= 0 && s.sun_shadow_floor <= 1)) { return std::unexpected(Error::invalid_argument); }
 		const std::array values{s.intensity, s.haze, s.sun_size, s.cloud_coverage, s.cloud_base, s.cloud_thickness, s.cloud_density, s.wind.x, s.wind.y};
 		if (!std::ranges::all_of(values, [](Scalar value) { return std::isfinite(value); }) || s.intensity < 0 || s.haze < 0 || s.sun_size < 0 ||
 			s.cloud_coverage < 0 || s.cloud_coverage > 1 || s.cloud_thickness <= 0 || s.cloud_density < 0) { return std::unexpected(Error::invalid_argument); }

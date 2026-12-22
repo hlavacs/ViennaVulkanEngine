@@ -300,7 +300,9 @@ export namespace vve::webgpu {
 		GpuBindGroupLayout sceneLayout_{}, lightingLayout_{}, materialLayout_{}, deferredLayout_{}, postLayout_{};
 		GpuPipelineLayout shadowPipelineLayout_{}, scenePipelineLayout_{}, deferredPipelineLayout_{}, postPipelineLayout_{};
 		std::array<GpuRenderPipeline, 3> forwardPipeline_{}, transparentPipeline_{}, transparentDepthPipeline_{}, gbufferPipeline_{}; ///< CCW, CW and double-sided scene variants.
-		GpuRenderPipeline lightingPipeline_{}, shadowPipeline_{};
+		GpuRenderPipeline lightingPipeline_{}, shadowPipeline_{}, maskedShadowPipeline_{};
+		GpuBindGroupLayout shadowSamplerLayout_{};
+		GpuBindGroup shadowSamplerGroup_{};
 		std::map<WGPUTextureFormat, std::array<GpuRenderPipeline, 2>> outputPipelines_{}; ///< Output and copy pipelines per surface format.
 		std::map<WGPUTextureFormat, GpuRenderPipeline> mipPipelines_{};
 		GpuShaderModule sceneShader_{}, deferredShader_{}, postShader_{};
@@ -316,7 +318,9 @@ export namespace vve::webgpu {
 		std::vector<GpuImage> textures_{};               ///< Texture table, indexed like RenderScene's.
 		std::vector<std::uint64_t> uploadedGenerations_{};
 		std::vector<GpuMaterial> materials_{};
-		std::vector<GpuBindGroup> materialGroups_{};
+		// Material slots borrow groups from the current set of texture combinations.
+		std::map<std::array<RenderTextureIndex,6>,GpuBindGroup> textureGroups_{};
+		std::vector<WGPUBindGroup> materialGroups_{};
 		std::map<RenderMaterialHandle, std::uint32_t> materialSlots_{};
 		std::set<RenderMeshHandle> sceneGeometryDirty_{};
 		std::vector<GpuObject> objects_{};

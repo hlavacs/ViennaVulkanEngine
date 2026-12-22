@@ -108,6 +108,27 @@ fn shadowVertexMain(raw: VertexInput) -> @builtin(position) vec4f {
     return toClip(frame.shadowViewProjs[passData.shadowMatrixIndex] * worldPosition(input, objects[input.object]));
 }
 
+struct ShadowCard {
+    @builtin(position) clip: vec4f,
+    @location(0) uv: vec2f,
+    @location(1) @interpolate(flat) slot: u32,
+}
+
+@vertex
+fn maskedShadowVertex(raw: VertexInput) -> ShadowCard {
+    let v = meadowVertex(raw);
+    let obj = objects[v.object];
+    let clip = frame.shadowViewProjs[passData.shadowMatrixIndex] * worldPosition(v, obj);
+    return ShadowCard(toClip(clip), v.texCoord, obj.materialIndex);
+}
+
+@fragment
+fn maskedShadowFragment(card: ShadowCard) {
+    let mat = materials[card.slot];
+    let coverage = mat.baseColorFactor.a * textureSample(baseColorMap,materialSampler,card.uv).a;
+    if (coverage < mat.alphaCutoff) { discard; }
+}
+
 struct Evaluated {
     surface: Surface,
     alpha: f32,
@@ -132,7 +153,7 @@ fn evaluateSurface(input: VertexOutput) -> Evaluated {
 
     let baseColor = material.baseColorFactor.rgb * texel.rgb;
     let coverage = material.baseColorFactor.a * texel.a;
-    if (material.emissiveFactor.w == kAlphaMask && coverage < kAlphaCutoff) { discard; }
+    if (material.emissiveFactor.w == kAlphaMask && coverage < material.alphaCutoff) { discard; }
     let blended = material.emissiveFactor.w == kAlphaBlend || (object.flags & kSpriteFlag) != 0u;
     var result: Evaluated;
     result.alpha = select(1.0, coverage, blended) * object.opacity;
@@ -156,18 +177,13 @@ fn evaluateSurface(input: VertexOutput) -> Evaluated {
         let wave = oceanWave(input.worldPos.xz, object.waves);
         normal = normalize(vec3f(normal.x - wave.y * normal.y, normal.y, normal.z - wave.z * normal.y));
     }
-    normal = select(normal, -normal, dot(normal, viewDir) < 0.0);
+    // Blade normals are intentionally bent upward, even on the back of a ribbon.
+    if ((object.flags & 64u) == 0u) {
+        normal = select(normal, -normal, dot(normal, viewDir) < 0.0);
+    }
     result.surface.baseRoughness = vec4f(baseColor, roughness);
     result.surface.normalMetalness = vec4f(normal, metalness);
-    // Thin leaves transmit a fraction of the incident sky and sun.
-    var transmitted = vec3f(0.0);
-    if ((object.flags & 96u) != 0u && frame.activeDirectionalLightCount > 0u) {
-        let sun = frame.directionalLightColorIntensities[0];
-        let back = saturate(dot(viewDir,frame.directionalLightDirections[0].xyz));
-        let leaf = select(0.045,0.109,(object.flags & 32u) != 0u);
-        transmitted = baseColor * sun.rgb * (leaf * sun.w * ambientOcclusion * (0.63 + back*back));
-    }
-    result.surface.emissiveFlags = vec4f(emissive + transmitted, ambientOcclusion + 2.0 * f32(object.flags & (kUnlitFlag | kWaterFlag)));
+    result.surface.emissiveFlags = vec4f(emissive, ambientOcclusion + 2.0 * f32(object.flags & (kUnlitFlag | kWaterFlag | 96u)));
     return result;
 }
 
@@ -188,7 +204,7 @@ fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
         }
         return vec4f(panorama * material.baseColorFactor.rgb, 1.0);
     }
-    return vec4f(shadeSurface(input.worldPos, evaluated.surface, object.flags & (kUnlitFlag | kWaterFlag)), evaluated.alpha);
+    return vec4f(shadeSurface(input.worldPos, evaluated.surface, object.flags & (kUnlitFlag | kWaterFlag | 96u)), evaluated.alpha);
 }
 
 /// Depth-only pre-pass of blended surfaces: only their fully opaque texels hide what lies behind them.

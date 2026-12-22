@@ -281,6 +281,8 @@ export namespace vve {
 	struct ToneMapping {
 		ToneMappingOperator op{ToneMappingOperator::none}; ///< Display operator; none preserves existing rendering.
 		Scalar exposure{1}; ///< Linear exposure multiplier, independent of scene lighting and HDR capture.
+		Scalar contrast{1}; ///< Contrast around display middle grey after tone mapping.
+		Scalar saturation{1}; ///< Display colour saturation, zero for monochrome.
 	};
 	/// @brief Geometry edge smoothing; selected before the renderer's first frame.
 	enum class Antialiasing {
@@ -462,6 +464,8 @@ export namespace vve {
 		Scalar cloud_thickness{1500}; ///< Vertical extent of the cloud layer.
 		Scalar cloud_density{1}; ///< Below one, clouds are thin and translucent.
 		Vec2 wind{10.0F, 3.0F}; ///< Cloud drift along x and z per animation second.
+		Scalar cloud_shadow_strength{1}; ///< Fraction of the physical sky's moving cloud shadow to apply.
+		Scalar sun_shadow_floor{0.35F}; ///< Direct light retained in full shadow. Ambient and GI remain independent.
 	};
 
 	/// @brief Explicit animation clock; games supply elapsed seconds for repeatable rendering.

@@ -72,7 +72,9 @@ namespace vve::webgpu {
 	/// @brief Validates and stores the display transform for the next frame.
 	auto ForwardRenderer::setToneMapping(ToneMapping settings) -> std::expected<void, Error> {
 		if ((settings.op != ToneMappingOperator::none && settings.op != ToneMappingOperator::khronos_neutral && settings.op != ToneMappingOperator::agx) ||
-			!std::isfinite(settings.exposure) || settings.exposure <= 0) { return std::unexpected(Error::invalid_argument); }
+			!std::isfinite(settings.exposure) || settings.exposure <= 0 ||
+			!std::isfinite(settings.contrast) || settings.contrast < 0 ||
+			!std::isfinite(settings.saturation) || settings.saturation < 0) { return std::unexpected(Error::invalid_argument); }
 		toneMapping_ = settings;
 		return {};
 	}
@@ -268,7 +270,10 @@ namespace vve::webgpu {
 		materialLayout_ = makeLayout(gpu.device, materialEntries);
 		deferredLayout_ = makeLayout(gpu.device, deferredEntries);
 		postLayout_ = makeLayout(gpu.device, postEntries);
-		const std::array<WGPUBindGroupLayout, 1> shadowGroups{sceneLayout_};
+		// A shadow pass cannot bind its own depth textures. Only the filtering
+		// sampler is needed from group 1 when cutting holes through leaf cards.
+		shadowSamplerLayout_ = makeLayout(gpu.device, std::array{samplerEntry(5, WGPUSamplerBindingType_Filtering)});
+		const std::array<WGPUBindGroupLayout, 3> shadowGroups{sceneLayout_, shadowSamplerLayout_, materialLayout_};
 		const std::array<WGPUBindGroupLayout, 3> sceneGroups{sceneLayout_, lightingLayout_, materialLayout_};
 		const std::array<WGPUBindGroupLayout, 3> deferredGroups{sceneLayout_, lightingLayout_, deferredLayout_};
 		const std::array<WGPUBindGroupLayout, 1> postGroups{postLayout_};
@@ -298,7 +303,9 @@ namespace vve::webgpu {
 			transparentDepthPipeline_[variant] = scenePipeline(sceneShader_, "vertexMain", "opaqueDepthMain", hdr, true, false, sampleCount(), scenePipelineLayout_, false, false, frontFace, doubleSided);
 			gbufferPipeline_[variant] = scenePipeline(sceneShader_, "vertexMain", "gbufferMain", gbuffer, true, false, 1U, scenePipelineLayout_, false, true, frontFace, doubleSided);
 		}
+		shadowSamplerGroup_ = makeGroup(gpu.device, shadowSamplerLayout_, std::array{bind(5,materialSampler_.get())});
 		shadowPipeline_ = scenePipeline(sceneShader_, "shadowVertexMain", nullptr, {}, true, false, 1U, shadowPipelineLayout_, true);
+		maskedShadowPipeline_ = scenePipeline(sceneShader_, "maskedShadowVertex", "maskedShadowFragment", {}, true, false, 1U, shadowPipelineLayout_, true);
 		lightingPipeline_ = fullscreenPipeline(deferredShader_, "lightingMain", hdrFormat, deferredPipelineLayout_);
 		for (const auto format : {WGPUTextureFormat_RGBA8Unorm, WGPUTextureFormat_RGBA8UnormSrgb}) {
 			mipPipelines_[format] = fullscreenPipeline(postShader_, "downsampleMain", format, postPipelineLayout_);
@@ -306,7 +313,7 @@ namespace vve::webgpu {
 		for (const auto *variants : {&forwardPipeline_, &transparentPipeline_, &transparentDepthPipeline_, &gbufferPipeline_}) {
 			if (std::ranges::any_of(*variants, [](const auto &pipeline) { return !pipeline; })) { return std::unexpected(Error::platform_error); }
 		}
-		if (!shadowPipeline_ || !lightingPipeline_) {
+		if (!shadowPipeline_ || !maskedShadowPipeline_ || !lightingPipeline_) {
 			return std::unexpected(Error::platform_error);
 		}
 		return {};
@@ -367,12 +374,15 @@ namespace vve::webgpu {
 				textures_[index] = uploadTexture(**source);
 			}
 			uploadedGenerations_[index] = generation;
+			// A slot may now name a different view. Drop cached combinations
+			// before rebuilding the material slots that borrow their handles.
+			textureGroups_.clear();
 			sceneMaterialsDirty_ = lightingDirty_ = true;
 		}
 		return {};
 	}
 
-	/// @brief Rebuilds the dense material table and one texture bind group per material; absent maps bind white.
+	/// @brief Rebuilds dense slots while sharing unchanged texture bindings across materials and frames.
 	void ForwardRenderer::rebuildSceneMaterials() {
 		materials_.clear();
 		materialGroups_.clear();
@@ -381,10 +391,20 @@ namespace vve::webgpu {
 			return index < textures_.size() && textures_[index].view ? textures_[index].view.get() : white_.view.get();
 		};
 		const auto present = [this](RenderTextureIndex index) { return index < textures_.size() && textures_[index].view ? index : kNoTexture; };
+		auto previous = std::move(textureGroups_);
+		textureGroups_.clear();
 		const auto addGroup = [&](const std::array<RenderTextureIndex, 6> &maps) {
-			std::array<WGPUBindGroupEntry, 6> entries{};
-			for (std::uint32_t binding{}; binding < entries.size(); ++binding) { entries[binding] = bind(binding, view(maps[binding])); }
-			materialGroups_.push_back(makeGroup(gpu.device, materialLayout_, entries));
+			auto [it, fresh] = textureGroups_.try_emplace(maps);
+			if (fresh) {
+				if (auto cached = previous.find(maps); cached != previous.end()) {
+					it->second = std::move(cached->second);
+				} else {
+					std::array<WGPUBindGroupEntry, 6> entries{};
+					for (std::uint32_t binding{}; binding < entries.size(); ++binding) { entries[binding] = bind(binding, view(maps[binding])); }
+					it->second = makeGroup(gpu.device, materialLayout_, entries);
+				}
+			}
+			materialGroups_.push_back(it->second.get());
 		};
 		if (renderScene_ != nullptr) {
 			for (const RenderMaterial &material : renderScene_->materials()) {
@@ -499,7 +519,7 @@ namespace vve::webgpu {
 	void ForwardRenderer::cleanup() {
 		if (gpu.device) { gpu.waitIdle(); }
 		targets.clear();
-		meshes_.clear(); textures_.clear(); uploadedGenerations_.clear(); materials_.clear(); materialGroups_.clear(); materialSlots_.clear();
+		meshes_.clear(); textures_.clear(); uploadedGenerations_.clear(); materials_.clear(); materialGroups_.clear(); textureGroups_.clear(); materialSlots_.clear();
 		skyMesh_ = {}; white_ = {}; spotShadows_ = {}; directionalShadows_ = {}; pointShadows_ = {};
 		sceneGroup_.reset(); lightingGroup_.reset();
 		frameBuffer_.reset(); passBuffer_.reset(); objectBuffer_.reset(); materialBuffer_.reset(); outputSettings_.reset();
@@ -508,7 +528,8 @@ namespace vve::webgpu {
 		for (auto *variants : {&forwardPipeline_, &transparentPipeline_, &transparentDepthPipeline_, &gbufferPipeline_}) {
 			for (auto &pipeline : *variants) { pipeline.reset(); }
 		}
-		lightingPipeline_.reset(); shadowPipeline_.reset();
+		lightingPipeline_.reset(); shadowPipeline_.reset(); maskedShadowPipeline_.reset();
+		shadowSamplerGroup_.reset(); shadowSamplerLayout_.reset();
 		sceneShader_.reset(); deferredShader_.reset(); postShader_.reset();
 		materialSampler_.reset(); shadowSampler_.reset(); linearClampSampler_.reset();
 		shadowPipelineLayout_.reset(); scenePipelineLayout_.reset(); deferredPipelineLayout_.reset(); postPipelineLayout_.reset();

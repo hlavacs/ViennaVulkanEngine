@@ -564,18 +564,12 @@ GBufferOutput evaluateSurface(FragmentInput input, out float alpha)
         const float3 wave = oceanWave(input.worldPos.xz);
         normal = normalize(float3(normal.x - wave.y * normal.y, normal.y, normal.z - wave.z * normal.y)); ///< Transform the base normal by the wave displacement.
     }
-    normal = dot(normal, viewDir) < 0.0 ? -normal : normal; ///< Keep visible debug faces lit even when winding flips normals.
+    // Blade normals are intentionally bent upward, even on the back of a ribbon.
+    if ((object.flags & 64u) == 0u) normal = dot(normal, viewDir) < 0.0 ? -normal : normal; ///< Keep visible debug faces lit even when winding flips normals.
     GBufferOutput result;
     result.baseRoughness = float4(baseColor, roughness);
     result.normalMetalness = float4(normal, metalness);
-    // Thin leaves transmit a fraction of the incident sky and sun.
-    if ((object.flags & 96u) != 0 && frame.activeDirectionalLightCount > 0) {
-        float4 sun = frame.directionalLightColorIntensities[0];
-        float back = saturate(dot(viewDir,frame.directionalLightDirections[0].xyz));
-        float leaf = (object.flags & 32u) != 0 ? 0.109 : 0.045;
-        emissive += result.baseRoughness.rgb * sun.rgb * (leaf * sun.w * ambientOcclusion * (0.63 + back*back));
-    }
-    result.emissiveFlags = float4(emissive, ambientOcclusion + 2.0 * float(object.flags & (kUnlitFlag | kWaterFlag)));
+    result.emissiveFlags = float4(emissive, ambientOcclusion + 2.0 * float(object.flags & (kUnlitFlag | kWaterFlag | 96u)));
     return result;
 }
 /// @brief One lighting implementation shared by forward fragments and reconstructed deferred samples.
@@ -659,9 +653,16 @@ float3 shadeSurface(float3 worldPos, GBufferOutput surface, uint flags)
                 dirShadowPcf = insideDirShadowMap ? pcfShadow(dirShadowArray, dirShadowUv, dirShadowLayer, dirLightNdc.z - dirShadowBias) : 1.0; ///< Filter the selected flattened cascade layer.
                 debugCascadeIndex = dirCascade;
             }
-            const float dirShadowFactor = lerp(VVE_SHADOW_OCCLUDED_FACTOR, 1.0, dirShadowPcf) *
-                (float(i) == frame.skyParams.z ? cloudShadow(worldPos) : 1.0); ///< Shadow floor and smooth edge; clouds shade the sun.
-            const float3 dirResponse = physicallyBased ? microfacetLight(baseColor, metalness, roughness, normal, viewDir, dirSurfaceLightDir, flags) : diffuseColor * dirDiffuse + specularColor * dirSpecular;
+            const float dirShadowFactor = lerp(physicalSky() ? frame.cloudWind.w : VVE_SHADOW_OCCLUDED_FACTOR, 1.0, dirShadowPcf) *
+                (float(i) == frame.skyParams.z && frame.cloudWind.z > 0 ? lerp(1.0, cloudShadow(worldPos), frame.cloudWind.z) : 1.0); ///< Shadow floor and smooth edge; clouds shade the sun.
+            float3 dirResponse = physicallyBased ? microfacetLight(baseColor, metalness, roughness, normal, viewDir, dirSurfaceLightDir, flags) : diffuseColor * dirDiffuse + specularColor * dirSpecular;
+            // Transmitted sunlight shares the directional light's shadow test.
+            if ((flags & 96u) != 0u) {
+                float back = saturate(dot(viewDir, -dirSurfaceLightDir));
+                float wrap = saturate(0.5 - 0.5 * dot(normal, dirSurfaceLightDir));
+                float3 tint = (flags & 32u) != 0u ? float3(0.39,0.46,0.23) : float3(0.55,0.51,0.32);
+                dirResponse += baseColor * tint * ambientOcclusion * (0.12 + wrap * 0.51 + back*back*0.32);
+            }
             directionalContribution += baseColor * dirAmbient + dirLight * dirResponse * dirShadowFactor; ///< Ambient and shadows retain their established controls.
         }
     }
@@ -706,7 +707,7 @@ float3 shadeSurface(float3 worldPos, GBufferOutput surface, uint flags)
         float4 matchedSky=float4(0);
         float3 diffuseEnvironment=matchedSky.w>.5 ? matchedSky.rgb*frame.environmentLighting.y : sampleEnvironment(normal,1.0);
         const float3 reflection = diffuseOnly ? float3(0.0) : environmentReflectance(dot(normal, viewDir), roughness,
-            lerp(float3((flags & kWaterFlag) != 0 ? 0.02 : 0.04), baseColor, metalness));
+            lerp(float3((flags & 64u) != 0 ? 0.012 : (flags & (kWaterFlag | 32u)) != 0 ? 0.02 : 0.04), baseColor, metalness));
         litColor += ambientOcclusion * ((1.0 - reflection) * diffuseColor * diffuseEnvironment +
             reflection * sampleEnvironment(reflect(-viewDir, normal), roughness)); ///< Specular environment response keeps material AO only.
     }
@@ -744,7 +745,7 @@ FragmentOutput fragmentMain(FragmentInput input)
     }
     float alpha;
     const GBufferOutput surface = evaluateSurface(input, alpha);
-    output.color = float4(shadeSurface(input.worldPos, surface, object.flags & (kUnlitFlag | kWaterFlag)), alpha);
+    output.color = float4(shadeSurface(input.worldPos, surface, object.flags & (kUnlitFlag | kWaterFlag | 96u)), alpha);
     return output;
 }
 

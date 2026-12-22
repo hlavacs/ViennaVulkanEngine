@@ -8,6 +8,8 @@ struct OutputSettings {
     float exposure; ///< Validated positive finite multiplier, applied before Neutral.
     uint encodeSrgb; ///< UNORM output requires shader encoding; sRGB attachments encode themselves.
     uint neutral; ///< Zero selects the clamped identity used to prepare SMAA without tone mapping.
+    float contrast;
+    float saturation;
 };
 [[vk::push_constant]] ConstantBuffer<OutputSettings> settings;
 
@@ -68,6 +70,11 @@ float4 toneMapFragment(float4 position : SV_Position) : SV_Target {
     float4 pixel = source.Load(int3(int2(position.xy), 0));
     float3 scene = float3(exposed(pixel.r), exposed(pixel.g), exposed(pixel.b));
     float3 color = settings.neutral == 2 ? agx(scene) : settings.neutral == 1 ? saturate(neutral(scene)) : saturate(pixel.rgb);
+    if (settings.neutral != 0 && (settings.contrast != 1 || settings.saturation != 1)) {
+        float3 display = (pow(saturate(color),1.0/2.2) - 0.5) * settings.contrast + 0.5;
+        float grey = dot(display,float3(0.2126,0.7152,0.0722));
+        color = pow(saturate(lerp(grey.xxx,display,settings.saturation)),2.2);
+    }
     if (settings.encodeSrgb != 0) color = float3(srgb(color.r), srgb(color.g), srgb(color.b));
     return float4(color, pixel.a);
 }

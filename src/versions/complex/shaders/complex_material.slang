@@ -35,7 +35,7 @@ float3 microfacetLight(float3 color, float metalness, float roughness, float3 n,
     const float distribution = a2 / max(kPi * denominator * denominator, 1.0e-12);
     const float visibilityV = 2.0 * nv / (nv + sqrt(a2 + (1.0 - a2) * nv * nv));
     const float visibilityL = 2.0 * nl / max(nl + sqrt(a2 + (1.0 - a2) * nl * nl), 0.0001);
-    const float3 fresnel = fresnelSchlick(vh, lerp(float3((flags & kWaterFlag) != 0 ? 0.02 : 0.04), color, metalness));
+    const float3 fresnel = fresnelSchlick(vh, lerp(float3((flags & 64u) != 0 ? 0.012 : (flags & (kWaterFlag | 32u)) != 0 ? 0.02 : 0.04), color, metalness));
     return ((1.0 - fresnel) * color * (1.0 - metalness) / kPi +
         distribution * visibilityV * visibilityL * fresnel / max(4.0 * nv * nl, 0.0001)) * nl;
 }

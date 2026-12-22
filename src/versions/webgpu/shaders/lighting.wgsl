@@ -302,7 +302,7 @@ fn microfacetLight(color: vec3f, metalness: f32, roughness: f32, n: vec3f, v: ve
     let distribution = a2 / max(kPi * denominator * denominator, 1.0e-12);
     let visibilityV = 2.0 * nv / (nv + sqrt(a2 + (1.0 - a2) * nv * nv));
     let visibilityL = 2.0 * nl / max(nl + sqrt(a2 + (1.0 - a2) * nl * nl), 0.0001);
-    let fresnel = fresnelSchlick(vh, mix(vec3f(select(0.04, 0.02, (flags & kWaterFlag) != 0u)), color, metalness));
+    let fresnel = fresnelSchlick(vh, mix(vec3f(select(select(0.04, 0.02, (flags & (kWaterFlag | 32u)) != 0u), 0.012, (flags & 64u) != 0u)), color, metalness));
     return ((vec3f(1.0) - fresnel) * color * (1.0 - metalness) / kPi +
         distribution * visibilityV * visibilityL * fresnel / max(4.0 * nv * nl, 0.0001)) * nl;
 }
@@ -410,9 +410,21 @@ fn shadeSurface(worldPos: vec3f, surface: Surface, flags: u32) -> vec3f {
                 pcf = pcfShadow(directionalShadows, ndc.xy * 0.5 + 0.5, layer, ndc.z - kDirectionalCompareBias * f32(cascade + 1u));
             }
         }
-        let shadow = mix(kShadowOccludedFactor, 1.0, pcf) * select(1.0, cloudShadow(worldPos), f32(i) == frame.skyParams.z);
+        let floorLight = select(kShadowOccludedFactor,frame.cloudWind.w,physicalSky());
+        var shadow = mix(floorLight, 1.0, pcf);
+        if (f32(i) == frame.skyParams.z && frame.cloudWind.z > 0.0) {
+            shadow *= mix(1.0, cloudShadow(worldPos), frame.cloudWind.z);
+        }
         var response = diffuseColor * max(dot(normal, lightDir), 0.0) + specularColor * pow(max(dot(normal, halfVector), 0.0), shininess);
         if (physicallyBased) { response = microfacetLight(baseColor, metalness, roughness, normal, viewDir, lightDir, flags); }
+        // Transmitted sunlight belongs to the directional light, including
+        // its shadow test. Leaf cards (32) and blades (64) are thin surfaces.
+        if ((flags & 96u) != 0u) {
+            let back = saturate(dot(viewDir, -lightDir));
+            let wrap = saturate(0.5 - 0.5 * dot(normal, lightDir));
+            let tint = select(vec3f(0.55,0.51,0.32),vec3f(0.39,0.46,0.23),(flags & 32u) != 0u);
+            response += baseColor * tint * ambientOcclusion * (0.12 + wrap * 0.51 + back*back*0.32);
+        }
         directionalContribution += baseColor * lightAmbient + light * response * shadow;
     }
 
@@ -443,7 +455,7 @@ fn shadeSurface(worldPos: vec3f, surface: Surface, flags: u32) -> vec3f {
     var litColor = baseColor * ambient + pointContribution + directionalContribution + spotContribution + emissive;
     if (physicallyBased) {
         let reflection = environmentReflectance(dot(normal, viewDir), roughness,
-            mix(vec3f(select(0.04, 0.02, (flags & kWaterFlag) != 0u)), baseColor, metalness));
+            mix(vec3f(select(select(0.04, 0.02, (flags & (kWaterFlag | 32u)) != 0u), 0.012, (flags & 64u) != 0u)), baseColor, metalness));
         litColor += ambientOcclusion * ((vec3f(1.0) - reflection) * diffuseColor * sampleEnvironment(normal, 1.0) +
             reflection * sampleEnvironment(reflect(-viewDir, normal), roughness));
     }

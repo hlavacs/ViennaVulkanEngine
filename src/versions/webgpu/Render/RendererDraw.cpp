@@ -162,14 +162,21 @@ namespace vve::webgpu {
 		const auto planes = frustumPlanes(clip);
 		const GpuMesh *boundMesh{};
 		WGPURenderPipeline boundPipeline{};
-		std::uint32_t boundMaterial{std::numeric_limits<std::uint32_t>::max()};
+		WGPUBindGroup boundGroup{};
 		const auto skipped = [&](const DrawItem &item) {
 			const bool opaque = !item.sky && !item.transparent;
 			return (kind == Pass::shadow && !item.castsShadow) || (kind == Pass::gbuffer && !opaque) ||
 				(kind == Pass::forward_transparent && opaque) || !intersectsFrustum(item.worldBounds, planes);
 		};
 		const auto draw = [&](const DrawItem &item, bool depthOnly = false) {
-			if (kind != Pass::shadow) {
+			if (kind == Pass::shadow) {
+				const bool masked = materials_[item.material].emissiveFactor.w == static_cast<Scalar>(AlphaMode::mask);
+				const WGPURenderPipeline pipeline = masked ? maskedShadowPipeline_.get() : shadowPipeline_.get();
+				if (boundPipeline != pipeline) {
+					wgpuRenderPassEncoderSetPipeline(pass, pipeline);
+					boundPipeline = pipeline;
+				}
+			} else {
 				const auto &variants = depthOnly ? transparentDepthPipeline_ : item.transparent ? transparentPipeline_
 					: kind == Pass::gbuffer ? gbufferPipeline_ : forwardPipeline_;
 				const WGPURenderPipeline pipeline = variants[item.culling];
@@ -178,9 +185,9 @@ namespace vve::webgpu {
 					boundPipeline = pipeline;
 				}
 			}
-			if (kind != Pass::shadow && boundMaterial != item.material) {
-				wgpuRenderPassEncoderSetBindGroup(pass, 2U, materialGroups_[item.material], 0U, nullptr);
-				boundMaterial = item.material;
+			if (boundGroup != materialGroups_[item.material]) {
+				boundGroup = materialGroups_[item.material];
+				wgpuRenderPassEncoderSetBindGroup(pass, 2U, boundGroup, 0U, nullptr);
 			}
 			if (boundMesh != item.mesh) {
 				wgpuRenderPassEncoderSetVertexBuffer(pass, 0U, item.mesh->vertices, 0U, WGPU_WHOLE_SIZE);
@@ -236,11 +243,12 @@ namespace vve::webgpu {
 			frameUniforms_.skySun = {towardsSun.x, towardsSun.y, towardsSun.z, sky_.intensity * 15.0F};
 			frameUniforms_.skyParams = {sky_.haze, sun == lights.end() ? zero() : sky_.sun_size * 0.00465F, static_cast<float>(sun - lights.begin()), 0};
 			frameUniforms_.cloudLayer = {sky_.cloud_base, sky_.cloud_thickness, sky_.cloud_coverage, sky_.cloud_density * 0.04F};
-			frameUniforms_.cloudWind = {drift(sky_.wind.x), drift(sky_.wind.y), 0, 0};
+			frameUniforms_.cloudWind = {drift(sky_.wind.x), drift(sky_.wind.y), sky_.cloud_shadow_strength, sky_.sun_shadow_floor};
 		}
 		gpu.write(frameBuffer_, 0U, &frameUniforms_, sizeof(FrameUniforms));
 		const std::array<std::uint32_t, 4> output{std::bit_cast<std::uint32_t>(static_cast<float>(toneMapping_.exposure)),
-			static_cast<std::uint32_t>(toneMapping_.op), 0U, 0U};
+			static_cast<std::uint32_t>(toneMapping_.op),
+			std::bit_cast<std::uint32_t>(float(toneMapping_.contrast)), std::bit_cast<std::uint32_t>(float(toneMapping_.saturation))};
 		gpu.write(outputSettings_, 0U, output.data(), sizeof(output));
 		const auto items = collectItems(target);
 		updateLightingGroup();
@@ -272,7 +280,7 @@ namespace vve::webgpu {
 					const std::uint32_t layer{light * layersPerLight + face};
 					const auto matrix = static_cast<std::uint32_t>(matrixBase + layer);
 					auto pass = beginPass(encoder, {}, shadows.layers[layer]);
-					wgpuRenderPassEncoderSetPipeline(pass, shadowPipeline_);
+					wgpuRenderPassEncoderSetBindGroup(pass, 1U, shadowSamplerGroup_, 0U, nullptr);
 					const std::uint32_t offset{matrix * passStride};
 					wgpuRenderPassEncoderSetBindGroup(pass, 0U, sceneGroup_, 1U, &offset);
 					drawItems(pass, items, Pass::shadow, frameUniforms_.shadowViewProjs[matrix]);

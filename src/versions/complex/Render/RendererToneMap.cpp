@@ -92,7 +92,9 @@ namespace vve::complex {
 	/// @brief Validate settings and every live output before committing; capability failure preserves the selection.
 	auto ForwardRenderer::setToneMapping(ToneMapping settings) -> std::expected<void, Error> {
 		if ((settings.op != ToneMappingOperator::none && settings.op != ToneMappingOperator::khronos_neutral && settings.op != ToneMappingOperator::agx) ||
-			!std::isfinite(settings.exposure) || settings.exposure <= 0) { return std::unexpected(Error::invalid_argument); }
+			!std::isfinite(settings.exposure) || settings.exposure <= 0 ||
+			!std::isfinite(settings.contrast) || settings.contrast < 0 ||
+			!std::isfinite(settings.saturation) || settings.saturation < 0) { return std::unexpected(Error::invalid_argument); }
 		if (settings.op != ToneMappingOperator::none) {
 			for (const auto &target : targets) {
 				if (target.swapchain.swapchain != VK_NULL_HANDLE && toneMapSupport(target) != VK_SUCCESS) {
@@ -175,7 +177,7 @@ namespace vve::complex {
 		result = vkCreateDescriptorSetLayout(device.device, &layoutInfo, nullptr, &rawLayout);
 		result = target.toneMapLayout.assign(device.device.handle, result, rawLayout);
 		if (result != VK_SUCCESS) { return result; }
-		const VkPushConstantRange push{.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT, .size = 12};
+		const VkPushConstantRange push{.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT, .size = 20};
 		const VkPipelineLayoutCreateInfo pipelineInfo{.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
 			.setLayoutCount = 1, .pSetLayouts = &rawLayout, .pushConstantRangeCount = 1, .pPushConstantRanges = &push};
 		VkPipelineLayout rawPipelineLayout{};
@@ -321,8 +323,9 @@ namespace vve::complex {
 		vkCmdSetViewport(command, 0, 1, &viewport); vkCmdSetScissor(command, 0, 1, &scissor);
 		vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_GRAPHICS, target.toneMapPipeline.pipeline);
 		vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_GRAPHICS, target.toneMapPipelineLayout, 0, 1, &target.toneMapSet, 0, nullptr);
-		const std::array<std::uint32_t, 3> push{std::bit_cast<std::uint32_t>(float(toneMapping_.exposure)),
-			unsigned(!smaaEnabled() && (target.swapchain.imageFormat == VK_FORMAT_B8G8R8A8_UNORM || target.swapchain.imageFormat == VK_FORMAT_R8G8B8A8_UNORM)), static_cast<std::uint32_t>(toneMapping_.op)};
+		const std::array<std::uint32_t, 5> push{std::bit_cast<std::uint32_t>(float(toneMapping_.exposure)),
+			unsigned(!smaaEnabled() && (target.swapchain.imageFormat == VK_FORMAT_B8G8R8A8_UNORM || target.swapchain.imageFormat == VK_FORMAT_R8G8B8A8_UNORM)), static_cast<std::uint32_t>(toneMapping_.op),
+			std::bit_cast<std::uint32_t>(float(toneMapping_.contrast)), std::bit_cast<std::uint32_t>(float(toneMapping_.saturation))};
 		vkCmdPushConstants(command, target.toneMapPipelineLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), push.data());
 		vkCmdDraw(command, 3, 1, 0, 0);
 		vkCmdEndRendering(command);

@@ -4,6 +4,8 @@
 struct OutputSettings {
     exposure: f32,
     neutral: u32,
+    contrast: f32,
+    saturation: f32,
 }
 
 @group(0) @binding(0) var source: texture_2d<f32>;
@@ -66,6 +68,11 @@ fn outputMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
         let scene = vec3f(exposed(pixel.r), exposed(pixel.g), exposed(pixel.b));
         if (settings.neutral == 2u) { color = agx(scene); }
         else { color = saturate(neutral(scene)); }
+        if (settings.contrast != 1.0 || settings.saturation != 1.0) {
+            let display = (pow(saturate(color),vec3f(1.0/2.2)) - 0.5) * settings.contrast + 0.5;
+            let grey = dot(display,vec3f(0.2126,0.7152,0.0722));
+            color = pow(saturate(mix(vec3f(grey),display,settings.saturation)),vec3f(2.2));
+        }
     }
     return vec4f(srgb(color.r), srgb(color.g), srgb(color.b), 1.0);
 }

@@ -235,7 +235,7 @@ namespace vve::simple {
 			frameUniforms_.skySun = {towardsSun.x, towardsSun.y, towardsSun.z, sky_.intensity * 15.0F};
 			frameUniforms_.skyParams = {sky_.haze, sun == lights.end() ? zero() : sky_.sun_size * 0.00465F, static_cast<float>(sun - lights.begin()), 0};
 			frameUniforms_.cloudLayer = {sky_.cloud_base, sky_.cloud_thickness, sky_.cloud_coverage, sky_.cloud_density * 0.04F};
-			frameUniforms_.cloudWind = {drift(sky_.wind.x), drift(sky_.wind.y), 0, 0};
+			frameUniforms_.cloudWind = {drift(sky_.wind.x), drift(sky_.wind.y), sky_.cloud_shadow_strength, sky_.sun_shadow_floor};
 		}
 		result = target.uniformBuffers.update(target.currentFrame, frameUniforms_);
 		if (result != VK_SUCCESS) { return reportFrameFailure("uniform update", result); }
