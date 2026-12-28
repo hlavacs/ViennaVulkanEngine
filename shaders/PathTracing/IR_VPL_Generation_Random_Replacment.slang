@@ -29,7 +29,7 @@ void rgenMain()
 
     Sampler sampler = Sampler(pixelSeed);
 
-    if (sampler.UniformFloat() < 0.01 || isFirstFrame == 1) {
+    if (sampler.UniformFloat() < 1.0 || isFirstFrame == 1) {
 
         VPLReconnectionInfo vpl;
         VPLShading shadingInfo;

@@ -255,6 +255,7 @@ class MyGame : public vve::System {
             static bool useVisibilityCandidate = true;
             static bool useVisibilityTemporal = true;
             static bool useScoreVisualization = false;
+            static bool useReplacmentVisualization = false;
             static int candidateSamplesRestirDi = 32;
             static int spatialSamplesRestirDI = 4;
             static int spatialRadiusRestirDI = 16;
@@ -324,6 +325,10 @@ class MyGame : public vve::System {
                 if (ImGui::Checkbox("Visualize Score", &useScoreVisualization))
                 {
                     m_renderSettings().useScoreVisualization = useScoreVisualization;
+                }
+                if (ImGui::Checkbox("Visualize Replacment", &useReplacmentVisualization))
+                {
+                    m_renderSettings().useReplacmentVisualization = useReplacmentVisualization;
                 }
             }
             

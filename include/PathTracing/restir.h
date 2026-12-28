@@ -115,10 +115,31 @@ namespace vve {
     };
 
     struct InstantRadiosityUniforms {
-        uint32_t LVCSize;
+        uint32_t VPLCacheSizeMain;
+        uint32_t VPLCacheSizeNew;
+        uint32_t VPLCacheSizeTotal;
         glm::vec3 min;
         glm::vec3 max;
     };
+
+    /*
+    struct seperationUniforms {
+        uint32_t ElementCount;
+        uint32_t Cutoff;
+        uint32_t BlockCount;
+        uint32_t PartitionDispatchGroupsX;
+
+        uint32_t ScanCount;
+        uint32_t ScanDispatchGroupsX;
+        uint32_t IsTopLevel;
+        uint32_t _scanPadding;
+
+        uint32_t VPLCacheSizeTotal;
+        uint32_t VPLCacheSizeTotal;
+        uint32_t VPLCacheSizeTotal;
+        uint32_t VPLCacheSizeTotal;
+    };
+    */
 
     struct VplLimits {
         uint32_t replacmentLimit;

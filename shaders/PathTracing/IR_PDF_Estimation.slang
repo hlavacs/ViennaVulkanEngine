@@ -13,14 +13,13 @@ StructuredBuffer<VPLShading> vplRadianceCache;
 cbuffer UniformBufferBidirectional
 {
     uint vplCacheSize;
+    uint vplCacheSizeNew;
+    uint vplCacheSizeTotal;
     float3 AABBMin;
     float3 AABBMax;
 };
 
-// unused
-[[vk::binding(4, 0)]] StructuredBuffer<uint> sortedMortonCodes;
-
-[[vk::binding(5, 0)]] RWStructuredBuffer<float> nearestPDFs;
+[[vk::binding(4, 0)]] RWStructuredBuffer<float> nearestPDFs;
 
 // --- kNN Constants ---
 // Maximum K allowed so we can allocate a fixed-size array in registers.

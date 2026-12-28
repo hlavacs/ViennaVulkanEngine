@@ -8,7 +8,6 @@ slangc combinePass.slang -entry main -target spirv -o combinePass.spv
 
 slangc reprojectionPass.slang -entry main -target spirv -o reprojectionPass.spv -fvk-use-scalar-layout
 
-
 slangc IR_Morton_Code.slang -entry main -target spirv -o IR_Morton_Code.spv -fvk-use-scalar-layout
 
 slangc IR_Radix.slang -entry main -target spirv -o IR_Radix.spv -fvk-use-scalar-layout
@@ -17,11 +16,19 @@ slangc IR_Radix_Histogram.slang -entry main -target spirv -o IR_Radix_Histogram.
 
 slangc IR_PDF_Estimation.slang -entry main -target spirv -o IR_PDF_Estimation.spv -fvk-use-scalar-layout
 
+slangc IR_PDF_Estimation_new_VPLs.slang -entry main -target spirv -o IR_PDF_Estimation_New_VPLs.spv -fvk-use-scalar-layout
+
 slangc IR_PDF_Estimation_Range_Search.slang -entry main -target spirv -o IR_PDF_Estimation_Range_Search.spv -fvk-use-scalar-layout
 
 slangc IR_Scoring_Intensity.slang -entry main -target spirv -o IR_Scoring.spv -fvk-use-scalar-layout
 
+slangc IR_Scoring_Intensity_New_VPLs.slang -entry main -target spirv -o IR_Scoring_New_VPLs.spv -fvk-use-scalar-layout
+
 slangc IR_Score_Visualization.slang -entry main -target spirv -o IR_Scoring_Visualization.spv -fvk-use-scalar-layout
+
+slangc IR_Replacment_Visualization.slang -entry main -target spirv -o IR_Replacment_Visualization.spv -fvk-use-scalar-layout
+
+slangc IR_Replacment_Status.slang -entry main -target spirv -o IR_Replacment_Status.spv -fvk-use-scalar-layout
 
 slangc IR_Set_Replacment_Limits.slang -entry main -target spirv -o IR_Set_Replacment_Limits.spv -fvk-use-scalar-layout
 

@@ -196,9 +196,17 @@ namespace vve {
 		DescriptorManager* restirIR_temporal_descriptors;
 		DescriptorManager* restirIR_spatial_descriptors;
 
-		VkExtent2D vplCacheSize;
+		VkExtent2D vplCacheSizeMain;
+		VkExtent2D vplCacheSizeNew;
+		VkExtent2D vplCacheSizeTotal;
 		RenderTargetBuffer<VPL>* vplCache;
 		RenderTargetBuffer<VPLShading>* vplCacheShading;
+		RenderTargetBuffer<VPL>* vplCacheNew;
+		RenderTargetBuffer<VPLShading>* vplCacheShadingNew;
+		uint32_t workGroupSize = 256;
+
+		uint32_t seperationBlockCount;
+
 		DescriptorManager* vplGenerationDescriptors;
 		DescriptorManager* instantRadiosityDescriptors;
 		std::vector<HostBuffer<InstantRadiosityUniforms>*> instantRadiosityUniformsBuffer;
@@ -216,57 +224,140 @@ namespace vve {
 
 
 		//pdf Estimation
-		RenderTargetBuffer<uint32_t>* sort_elements_A;
-		RenderTargetBuffer<uint32_t>* sort_elements_B;
+		RenderTargetBuffer<uint32_t>* sort_elements_A_Main;
+		RenderTargetBuffer<uint32_t>* sort_elements_B_Main;
 
-		RenderTargetBuffer<uint32_t>* sort_indices_A;
-		RenderTargetBuffer<uint32_t>* sort_indices_B;
+		RenderTargetBuffer<uint32_t>* sort_indices_A_Main;
+		RenderTargetBuffer<uint32_t>* sort_indices_B_Main;
 
-		RenderTargetBuffer<uint32_t>* sort_histogram;
+		RenderTargetBuffer<uint32_t>* sort_histogram_Main;
+
+		RenderTargetBuffer<uint32_t>* sort_elements_A_New;
+		RenderTargetBuffer<uint32_t>* sort_elements_B_New;
+
+		RenderTargetBuffer<uint32_t>* sort_indices_A_New;
+		RenderTargetBuffer<uint32_t>* sort_indices_B_New;
+
+		RenderTargetBuffer<uint32_t>* sort_histogram_New;
+
+		RenderTargetBuffer<uint32_t>* sort_elements_A_Total;
+		RenderTargetBuffer<uint32_t>* sort_elements_B_Total;
+
+		RenderTargetBuffer<uint32_t>* sort_indices_A_Total;
+		RenderTargetBuffer<uint32_t>* sort_indices_B_Total;
+
+		RenderTargetBuffer<uint32_t>* sort_histogram_Total;
+
+
+		/*
+		RenderTargetBuffer<uint32_t>* OutputLow;
+		RenderTargetBuffer<uint32_t>* OutputHigh;
+		RenderTargetBuffer<uint32_t>* ScanInput;
+		RenderTargetBuffer<uint32_t>* ParentOffsets;
+		RenderTargetBuffer<uint32_t>* BlockOffsets;
+		RenderTargetBuffer<uint32_t>* BlockCounts;
+		RenderTargetBuffer<uint32_t>* ScanOutput;
+		RenderTargetBuffer<uint32_t>* ScanGroupSums;
+		std::vector<HostBuffer<InstantRadiosityUniforms>*> seperationUniformsBuffer;
+		PerFrameDescriptorPlacment* getSeperationUniformBufferDescriptorInput(int binding, VkShaderStageFlags stageFlags);
+		*/
+
+
 
 		DescriptorManager* mortonCodeDescriptors;
 
-		DescriptorManager* sortDescriptorsAB;
-		DescriptorManager* sortDescriptorsBA;
+		DescriptorManager* sortDescriptorsABMain;
+		DescriptorManager* sortDescriptorsBAMain;
 
-		DescriptorManager* histogramDescriptorsAB;
-		DescriptorManager* histogramDescriptorsBA;
+		DescriptorManager* histogramDescriptorsABMain;
+		DescriptorManager* histogramDescriptorsBAMain;
 
-		DescriptorManager* pdfEstimationDescriptors;
+		DescriptorManager* sortDescriptorsABNew;
+		DescriptorManager* sortDescriptorsBANew;
+
+		DescriptorManager* histogramDescriptorsABNew;
+		DescriptorManager* histogramDescriptorsBANew;
+
+		DescriptorManager* sortDescriptorsABTotal;
+		DescriptorManager* sortDescriptorsBATotal;
+
+		DescriptorManager* histogramDescriptorsABTotal;
+		DescriptorManager* histogramDescriptorsBATotal;
+
+		DescriptorManager* pdfEstimationDescriptorsMain;
+		DescriptorManager* pdfEstimationDescriptorsNew;
 
 		void createMortonCodeDescriptors();
 
-		void createSortDescriptorsAB();
-		void createSortDescriptorsBA();
+		void createSortDescriptorsABMain();
+		void createSortDescriptorsBAMain();
 
-		void createHistogramDescriptorsAB();
-		void createHistogramDescriptorsBA();
+		void createHistogramDescriptorsABMain();
+		void createHistogramDescriptorsBAMain();
 
-		void createPdfEstimationDescriptors();
+		void createSortDescriptorsABNew();
+		void createSortDescriptorsBANew();
+
+		void createHistogramDescriptorsABNew();
+		void createHistogramDescriptorsBANew();
+
+		void createSortDescriptorsABTotal();
+		void createSortDescriptorsBATotal();
+
+		void createHistogramDescriptorsABTotal();
+		void createHistogramDescriptorsBATotal();
+
+
+		void createPdfEstimationDescriptorsMain();
+		void createPdfEstimationDescriptorsNew();
 
 		PipelineFilter* mortonCode;
 
-		PipelineFilter* sortPiplineAB;
-		PipelineFilter* sortPiplineBA;
+		PipelineFilter* sortPiplineABMain;
+		PipelineFilter* sortPiplineBAMain;
+		PipelineFilter* histogramPiplineABMain;
+		PipelineFilter* histogramPiplineBAMain;
 
-		PipelineFilter* histogramPiplineAB;
-		PipelineFilter* histogramPiplineBA;
+		PipelineFilter* sortPiplineABNew;
+		PipelineFilter* sortPiplineBANew;
+		PipelineFilter* histogramPiplineABNew;
+		PipelineFilter* histogramPiplineBANew;
 
-		PipelineFilter* pdfEstimation;
+		PipelineFilter* sortPiplineABTotal;
+		PipelineFilter* sortPiplineBATotal;
+		PipelineFilter* histogramPiplineABTotal;
+		PipelineFilter* histogramPiplineBATotal;
+
+		PipelineFilter* pdfEstimationMain;
+		PipelineFilter* pdfEstimationNew;
 
 		const uint32_t NUM_BLOCKS_PER_WORKGROUP = 32;
 
-		PushConstantsSort pushConstants1;
-		PushConstantsSort pushConstants2;
-		PushConstantsSort pushConstants3;
-		PushConstantsSort pushConstants4;
+		PushConstantsSort pushConstants1Main;
+		PushConstantsSort pushConstants2Main;
+		PushConstantsSort pushConstants3Main;
+		PushConstantsSort pushConstants4Main;
+
+		PushConstantsSort pushConstants1New;
+		PushConstantsSort pushConstants2New;
+		PushConstantsSort pushConstants3New;
+		PushConstantsSort pushConstants4New;
+
+		PushConstantsSort pushConstants1Total;
+		PushConstantsSort pushConstants2Total;
+		PushConstantsSort pushConstants3Total;
+		PushConstantsSort pushConstants4Total;
 
 		RenderTargetBuffer<ScoringMetrics>* scoringMetrics;
 		RenderTargetBuffer<VplLimits>* vplLimits;
 
-		DescriptorManager* scoringDescriptors;
-		void createScoringDescriptors();
-		PipelineFilter* scoring;
+		DescriptorManager* scoringDescriptorsMain;
+		void createScoringDescriptorsMain();
+		PipelineFilter* scoringMain;
+
+		DescriptorManager* scoringDescriptorsNew;
+		void createScoringDescriptorsNew();
+		PipelineFilter* scoringNew;
 
 		DescriptorManager* scoringVisualizationDescriptors;
 		void createScoringVisualizationDescriptors();
@@ -276,9 +367,17 @@ namespace vve {
 		void createLimitDescriptors();
 		PipelineFilter* limitCalculation;
 
+
+		DescriptorManager* replacmentVisualizationDescriptors;
+		void createreplacmentVisualizationDescriptors();
+		PipelineFilter* replacmentVisualization;
+		PipelineFilter* setReplacmentStatus;
+		RenderTargetBuffer<uint32_t>* replacmentStatus;
+
 		PiplineRaytraced* vplGenerationEvolutionaryReplacment;
 
-		RenderTargetBuffer<float>* pdfNearest;
+		RenderTargetBuffer<float>* pdfNearestMain;
+		RenderTargetBuffer<float>* pdfNearestNew;
 
 		RenderTargetBuffer<PixelIndex>* mutationPixelInedx;
 

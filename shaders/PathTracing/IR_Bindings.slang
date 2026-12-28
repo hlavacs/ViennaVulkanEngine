@@ -7,6 +7,8 @@ RWStructuredBuffer<VPLReconnectionInfo> vplCache;
 cbuffer UniformBufferBidirectional
 {
     uint vplCacheSize;
+    uint vplCacheSizeNew;
+    uint vplCacheSizeTotal;
     float3 AABBMin;
     float3 AABBMax;
 };

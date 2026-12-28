@@ -31,14 +31,25 @@ namespace vve {
         delete rtDescriptors;
         delete instantRadiosityDescriptors;
         delete mortonCodeDescriptors;
-        delete pdfEstimationDescriptors;
-        delete scoringDescriptors;
+        delete pdfEstimationDescriptorsMain;
+        delete pdfEstimationDescriptorsNew;
+        delete scoringDescriptorsMain;
+        delete scoringDescriptorsNew;
         delete scoringVisualizationDescriptors;
         delete limitDescriptors;
-        delete sortDescriptorsAB;
-        delete sortDescriptorsBA;
-        delete histogramDescriptorsAB;
-        delete histogramDescriptorsBA;
+        delete replacmentVisualizationDescriptors;
+        delete sortDescriptorsABMain;
+        delete sortDescriptorsBAMain;
+        delete histogramDescriptorsABMain;
+        delete histogramDescriptorsBAMain;
+        delete sortDescriptorsABNew;
+        delete sortDescriptorsBANew;
+        delete histogramDescriptorsABNew;
+        delete histogramDescriptorsBANew;
+        delete sortDescriptorsABTotal;
+        delete sortDescriptorsBATotal;
+        delete histogramDescriptorsABTotal;
+        delete histogramDescriptorsBATotal;
         delete rtTargetsDescriptors;
         delete combinePassDescriptors;
 
@@ -52,6 +63,7 @@ namespace vve {
         vplGenerationRandomReplacment->freeResources();
         combinePass->freeResources();
         scoringVisualization->freeResources();
+        replacmentVisualization->freeResources();
         reprojectionPass->freeResources();
         restir_temporal->freeResources();
         restir_spatial->freeResources();
@@ -80,6 +92,11 @@ namespace vve {
         for (HostBuffer<InstantRadiosityUniforms>* buffer : instantRadiosityUniformsBuffer) {
             delete buffer;
         }
+        /*
+        for (HostBuffer<InstantRadiosityUniforms>* buffer : seperationUniformsBuffer) {
+            delete buffer;
+        }
+        */
 
         //render targets
         for (RenderTarget* target : allTargets) {
@@ -98,6 +115,7 @@ namespace vve {
         delete vplCache;
         delete vplCacheShading;
         delete scoringMetrics;
+        delete replacmentStatus;
 
         delete swapchain;
         vkDestroyDevice(device, nullptr);
@@ -139,6 +157,17 @@ namespace vve {
         return new PerFrameDescriptorPlacment(uniformBufferDescriptorInputs, binding);
     }
 
+    /*
+    PerFrameDescriptorPlacment* RendererRayTraced::getSeperationUniformBufferDescriptorInput(int binding, VkShaderStageFlags stageFlags) {
+        std::vector<DescriptorInput*> uniformBufferDescriptorInputs{};
+        for (GenericBuffer* buffer : seperationUniformsBuffer) {
+            DescriptorBufferInput* descriptorInput = new DescriptorBufferInput(buffer, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, stageFlags);
+            uniformBufferDescriptorInputs.push_back(descriptorInput);
+        }
+        return new PerFrameDescriptorPlacment(uniformBufferDescriptorInputs, binding);
+    }
+    */
+
     void RendererRayTraced::createCommonDescriptors() {
         commonDescriptors = new DescriptorManager(device);
 
@@ -171,10 +200,7 @@ namespace vve {
         instantRadiosityDescriptors->addDescriptorInput(objectManager->getInstanceDescriptorInput(3, VK_SHADER_STAGE_RAYGEN_BIT_KHR | VK_SHADER_STAGE_CLOSEST_HIT_BIT_KHR | VK_SHADER_STAGE_MISS_BIT_KHR));
         instantRadiosityDescriptors->addDescriptorInput(lightManager->getLightDescriptorInput(4, VK_SHADER_STAGE_RAYGEN_BIT_KHR | VK_SHADER_STAGE_CLOSEST_HIT_BIT_KHR | VK_SHADER_STAGE_MISS_BIT_KHR));
 
-        std::cout << "vplCache \n";
         instantRadiosityDescriptors->addDescriptorInput(vplCache->getDescriptorInput(5, VK_SHADER_STAGE_RAYGEN_BIT_KHR));
-
-        std::cout << "ubo \n";
         PerFrameDescriptorPlacment* uniformBidirectionalBufferDescriptors = getInstantRadiosityUniformBufferDescriptorInput(6, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_RAYGEN_BIT_KHR);
         instantRadiosityDescriptors->addDescriptorInput(uniformBidirectionalBufferDescriptors);
 
@@ -204,7 +230,7 @@ namespace vve {
         vplGenerationDescriptors->addDescriptorInput(vplCacheShading->getDescriptorInput(2, VK_SHADER_STAGE_RAYGEN_BIT_KHR));
 
         vplGenerationDescriptors->addDescriptorInput(vplLimits->getDescriptorInput(3, VK_SHADER_STAGE_RAYGEN_BIT_KHR));
-        vplGenerationDescriptors->addDescriptorInput(sort_indices_A->getDescriptorInput(4, VK_SHADER_STAGE_RAYGEN_BIT_KHR));
+        vplGenerationDescriptors->addDescriptorInput(sort_indices_A_Main->getDescriptorInput(4, VK_SHADER_STAGE_RAYGEN_BIT_KHR));
 
         vplGenerationDescriptors->addDescriptorInput(mutationPixelInedx->getDescriptorInput(5, VK_SHADER_STAGE_RAYGEN_BIT_KHR));
 
@@ -420,55 +446,81 @@ namespace vve {
         mortonCodeDescriptors = new DescriptorManager(device);
 
         mortonCodeDescriptors->addDescriptorInput(vplCache->getDescriptorInput(0, VK_SHADER_STAGE_COMPUTE_BIT));
-        mortonCodeDescriptors->addDescriptorInput(sort_elements_A->getDescriptorInput(1, VK_SHADER_STAGE_COMPUTE_BIT));
-        mortonCodeDescriptors->addDescriptorInput(sort_indices_A->getDescriptorInput(2, VK_SHADER_STAGE_COMPUTE_BIT));
+        mortonCodeDescriptors->addDescriptorInput(vplCacheNew->getDescriptorInput(1, VK_SHADER_STAGE_COMPUTE_BIT));
+        mortonCodeDescriptors->addDescriptorInput(sort_elements_A_Main->getDescriptorInput(2, VK_SHADER_STAGE_COMPUTE_BIT));
+        mortonCodeDescriptors->addDescriptorInput(sort_indices_A_Main->getDescriptorInput(3, VK_SHADER_STAGE_COMPUTE_BIT));
+        mortonCodeDescriptors->addDescriptorInput(sort_elements_A_Total->getDescriptorInput(4, VK_SHADER_STAGE_COMPUTE_BIT));
+        mortonCodeDescriptors->addDescriptorInput(sort_indices_A_Total->getDescriptorInput(5, VK_SHADER_STAGE_COMPUTE_BIT));
 
-        PerFrameDescriptorPlacment* uniformIRBufferDescriptors = getInstantRadiosityUniformBufferDescriptorInput(3, VK_SHADER_STAGE_COMPUTE_BIT);
+        PerFrameDescriptorPlacment* uniformIRBufferDescriptors = getInstantRadiosityUniformBufferDescriptorInput(6, VK_SHADER_STAGE_COMPUTE_BIT);
         mortonCodeDescriptors->addDescriptorInput(uniformIRBufferDescriptors);
 
         mortonCodeDescriptors->finalize();
     }
 
-    void RendererRayTraced::createPdfEstimationDescriptors() {
-        pdfEstimationDescriptors = new DescriptorManager(device);
+    void RendererRayTraced::createPdfEstimationDescriptorsMain() {
+        pdfEstimationDescriptorsMain = new DescriptorManager(device);
 
-        pdfEstimationDescriptors->addDescriptorInput(vplCache->getDescriptorInput(0, VK_SHADER_STAGE_COMPUTE_BIT));
-        pdfEstimationDescriptors->addDescriptorInput(vplCacheShading->getDescriptorInput(1, VK_SHADER_STAGE_COMPUTE_BIT));
-        pdfEstimationDescriptors->addDescriptorInput(sort_indices_A->getDescriptorInput(2, VK_SHADER_STAGE_COMPUTE_BIT));
+        pdfEstimationDescriptorsMain->addDescriptorInput(vplCache->getDescriptorInput(0, VK_SHADER_STAGE_COMPUTE_BIT));
+        pdfEstimationDescriptorsMain->addDescriptorInput(vplCacheShading->getDescriptorInput(1, VK_SHADER_STAGE_COMPUTE_BIT));
+        pdfEstimationDescriptorsMain->addDescriptorInput(sort_indices_A_Main->getDescriptorInput(2, VK_SHADER_STAGE_COMPUTE_BIT));
 
         PerFrameDescriptorPlacment* uniformIRBufferDescriptors = getInstantRadiosityUniformBufferDescriptorInput(3, VK_SHADER_STAGE_COMPUTE_BIT);
-        pdfEstimationDescriptors->addDescriptorInput(uniformIRBufferDescriptors);
+        pdfEstimationDescriptorsMain->addDescriptorInput(uniformIRBufferDescriptors);
 
-        pdfEstimationDescriptors->addDescriptorInput(sort_elements_A->getDescriptorInput(4, VK_SHADER_STAGE_COMPUTE_BIT));
-
-        pdfEstimationDescriptors->addDescriptorInput(pdfNearest->getDescriptorInput(5, VK_SHADER_STAGE_COMPUTE_BIT));
+        pdfEstimationDescriptorsMain->addDescriptorInput(pdfNearestMain->getDescriptorInput(4, VK_SHADER_STAGE_COMPUTE_BIT));
 
 
-        pdfEstimationDescriptors->finalize();
+        pdfEstimationDescriptorsMain->finalize();
+    }
+
+    void RendererRayTraced::createPdfEstimationDescriptorsNew() {
+        pdfEstimationDescriptorsNew = new DescriptorManager(device);
+
+        pdfEstimationDescriptorsNew->addDescriptorInput(vplCache->getDescriptorInput(0, VK_SHADER_STAGE_COMPUTE_BIT));
+        pdfEstimationDescriptorsNew->addDescriptorInput(vplCacheShading->getDescriptorInput(1, VK_SHADER_STAGE_COMPUTE_BIT));
+        pdfEstimationDescriptorsNew->addDescriptorInput(vplCacheNew->getDescriptorInput(2, VK_SHADER_STAGE_COMPUTE_BIT));
+        pdfEstimationDescriptorsNew->addDescriptorInput(vplCacheShadingNew->getDescriptorInput(3, VK_SHADER_STAGE_COMPUTE_BIT));
+        pdfEstimationDescriptorsNew->addDescriptorInput(sort_indices_A_Total->getDescriptorInput(4, VK_SHADER_STAGE_COMPUTE_BIT));
+
+        PerFrameDescriptorPlacment* uniformIRBufferDescriptors = getInstantRadiosityUniformBufferDescriptorInput(5, VK_SHADER_STAGE_COMPUTE_BIT);
+        pdfEstimationDescriptorsNew->addDescriptorInput(uniformIRBufferDescriptors);
+
+        pdfEstimationDescriptorsNew->addDescriptorInput(pdfNearestNew->getDescriptorInput(6, VK_SHADER_STAGE_COMPUTE_BIT));
+
+        pdfEstimationDescriptorsNew->finalize();
     }
 
 
-    void RendererRayTraced::createScoringDescriptors() {
-        scoringDescriptors = new DescriptorManager(device);
+    void RendererRayTraced::createScoringDescriptorsMain() {
+        scoringDescriptorsMain = new DescriptorManager(device);
 
-        scoringDescriptors->addDescriptorInput(sort_elements_A->getDescriptorInput(0, VK_SHADER_STAGE_COMPUTE_BIT));
-        scoringDescriptors->addDescriptorInput(sort_indices_A->getDescriptorInput(1, VK_SHADER_STAGE_COMPUTE_BIT));
+        scoringDescriptorsMain->addDescriptorInput(sort_elements_A_Main->getDescriptorInput(0, VK_SHADER_STAGE_COMPUTE_BIT));
+        scoringDescriptorsMain->addDescriptorInput(sort_indices_A_Main->getDescriptorInput(1, VK_SHADER_STAGE_COMPUTE_BIT));
 
         PerFrameDescriptorPlacment* uniformIRBufferDescriptors = getInstantRadiosityUniformBufferDescriptorInput(2, VK_SHADER_STAGE_COMPUTE_BIT);
-        scoringDescriptors->addDescriptorInput(uniformIRBufferDescriptors);
+        scoringDescriptorsMain->addDescriptorInput(uniformIRBufferDescriptors);
 
-        PerFrameDescriptorPlacment* uniformBufferDescriptors = getUniformBufferDescriptorInput(3, VK_SHADER_STAGE_COMPUTE_BIT);
-        scoringDescriptors->addDescriptorInput(uniformBufferDescriptors);
+        scoringDescriptorsMain->addDescriptorInput(vplLimits->getDescriptorInput(3, VK_SHADER_STAGE_COMPUTE_BIT));
 
-        scoringDescriptors->addDescriptorInput(vplLimits->getDescriptorInput(4, VK_SHADER_STAGE_COMPUTE_BIT));
+        scoringDescriptorsMain->addDescriptorInput(scoringMetrics->getDescriptorInput(4, VK_SHADER_STAGE_COMPUTE_BIT));
 
-        scoringDescriptors->addDescriptorInput(scoringMetrics->getDescriptorInput(5, VK_SHADER_STAGE_COMPUTE_BIT));
+        scoringDescriptorsMain->addDescriptorInput(vplCacheShading->getDescriptorInput(5, VK_SHADER_STAGE_COMPUTE_BIT));
+        scoringDescriptorsMain->addDescriptorInput(pdfNearestMain->getDescriptorInput(6, VK_SHADER_STAGE_COMPUTE_BIT));
 
-        scoringDescriptors->addDescriptorInput(vplCacheShading->getDescriptorInput(6, VK_SHADER_STAGE_COMPUTE_BIT));
+        scoringDescriptorsMain->finalize();
+    }
 
-        scoringDescriptors->addDescriptorInput(pdfNearest->getDescriptorInput(7, VK_SHADER_STAGE_COMPUTE_BIT));
+    void RendererRayTraced::createScoringDescriptorsNew() {
+        scoringDescriptorsNew = new DescriptorManager(device);
 
-        scoringDescriptors->finalize();
+        scoringDescriptorsNew->addDescriptorInput(sort_elements_A_New->getDescriptorInput(0, VK_SHADER_STAGE_COMPUTE_BIT));
+        scoringDescriptorsNew->addDescriptorInput(sort_indices_A_New->getDescriptorInput(1, VK_SHADER_STAGE_COMPUTE_BIT));
+
+        scoringDescriptorsNew->addDescriptorInput(vplCacheShadingNew->getDescriptorInput(2, VK_SHADER_STAGE_COMPUTE_BIT));
+        scoringDescriptorsNew->addDescriptorInput(pdfNearestNew->getDescriptorInput(3, VK_SHADER_STAGE_COMPUTE_BIT));
+
+        scoringDescriptorsNew->finalize();
     }
 
     void RendererRayTraced::createScoringVisualizationDescriptors() {
@@ -484,7 +536,7 @@ namespace vve {
 
         scoringVisualizationDescriptors->addDescriptorInput(vplCacheShading->getDescriptorInput(4, VK_SHADER_STAGE_COMPUTE_BIT));
 
-        scoringVisualizationDescriptors->addDescriptorInput(pdfNearest->getDescriptorInput(5, VK_SHADER_STAGE_COMPUTE_BIT));
+        scoringVisualizationDescriptors->addDescriptorInput(pdfNearestMain->getDescriptorInput(5, VK_SHADER_STAGE_COMPUTE_BIT));
 
         scoringVisualizationDescriptors->finalize();
     }
@@ -492,7 +544,7 @@ namespace vve {
     void RendererRayTraced::createLimitDescriptors() {
         limitDescriptors = new DescriptorManager(device);
 
-        limitDescriptors->addDescriptorInput(sort_elements_A->getDescriptorInput(0, VK_SHADER_STAGE_COMPUTE_BIT));
+        limitDescriptors->addDescriptorInput(sort_elements_A_Main->getDescriptorInput(0, VK_SHADER_STAGE_COMPUTE_BIT));
         limitDescriptors->addDescriptorInput(vplLimits->getDescriptorInput(1, VK_SHADER_STAGE_COMPUTE_BIT));
 
         PerFrameDescriptorPlacment* uniformIRBufferDescriptors = getInstantRadiosityUniformBufferDescriptorInput(2, VK_SHADER_STAGE_COMPUTE_BIT);
@@ -501,53 +553,169 @@ namespace vve {
         limitDescriptors->finalize();
     }
 
-    void RendererRayTraced::createSortDescriptorsAB() {
-        sortDescriptorsAB = new DescriptorManager(device);
+    void RendererRayTraced::createreplacmentVisualizationDescriptors() {
+        replacmentVisualizationDescriptors = new DescriptorManager(device);
 
-        sortDescriptorsAB->addDescriptorInput(sort_elements_A->getDescriptorInput(0, VK_SHADER_STAGE_COMPUTE_BIT));
-        sortDescriptorsAB->addDescriptorInput(sort_elements_B->getDescriptorInput(1, VK_SHADER_STAGE_COMPUTE_BIT));
+        replacmentVisualizationDescriptors->addDescriptorInput(sort_indices_A_Main->getDescriptorInput(0, VK_SHADER_STAGE_COMPUTE_BIT));
+        replacmentVisualizationDescriptors->addDescriptorInput(vplLimits->getDescriptorInput(1, VK_SHADER_STAGE_COMPUTE_BIT));
+        replacmentVisualizationDescriptors->addDescriptorInput(replacmentStatus->getDescriptorInput(2, VK_SHADER_STAGE_COMPUTE_BIT));
+        replacmentVisualizationDescriptors->addDescriptorInput(reservoirIR_B->getDescriptorInput(3, VK_SHADER_STAGE_COMPUTE_BIT));
+        replacmentVisualizationDescriptors->addDescriptorInput(RtTarget->getDescriptorInput(4, VK_SHADER_STAGE_COMPUTE_BIT));
+        PerFrameDescriptorPlacment* uniformBufferDescriptors = getUniformBufferDescriptorInput(5, VK_SHADER_STAGE_COMPUTE_BIT);
+        replacmentVisualizationDescriptors->addDescriptorInput(uniformBufferDescriptors);
 
-        sortDescriptorsAB->addDescriptorInput(sort_histogram->getDescriptorInput(2, VK_SHADER_STAGE_COMPUTE_BIT));
-
-        sortDescriptorsAB->addDescriptorInput(sort_indices_A->getDescriptorInput(3, VK_SHADER_STAGE_COMPUTE_BIT));
-        sortDescriptorsAB->addDescriptorInput(sort_indices_B->getDescriptorInput(4, VK_SHADER_STAGE_COMPUTE_BIT));
-
-        sortDescriptorsAB->finalize();
-        sortDescriptorsAB->update();
-    }
-    void RendererRayTraced::createSortDescriptorsBA() {
-        sortDescriptorsBA = new DescriptorManager(device);
-
-        sortDescriptorsBA->addDescriptorInput(sort_elements_B->getDescriptorInput(0, VK_SHADER_STAGE_COMPUTE_BIT));
-        sortDescriptorsBA->addDescriptorInput(sort_elements_A->getDescriptorInput(1, VK_SHADER_STAGE_COMPUTE_BIT));
-
-        sortDescriptorsBA->addDescriptorInput(sort_histogram->getDescriptorInput(2, VK_SHADER_STAGE_COMPUTE_BIT));
-
-        sortDescriptorsBA->addDescriptorInput(sort_indices_B->getDescriptorInput(3, VK_SHADER_STAGE_COMPUTE_BIT));
-        sortDescriptorsBA->addDescriptorInput(sort_indices_A->getDescriptorInput(4, VK_SHADER_STAGE_COMPUTE_BIT));
-
-        sortDescriptorsBA->finalize();
-        sortDescriptorsBA->update();
+        replacmentVisualizationDescriptors->finalize();
     }
 
-    void RendererRayTraced::createHistogramDescriptorsAB() {
-        histogramDescriptorsAB = new DescriptorManager(device);
+    //Discripter for sorting main range
+    void RendererRayTraced::createSortDescriptorsABMain() {
+        sortDescriptorsABMain = new DescriptorManager(device);
 
-        histogramDescriptorsAB->addDescriptorInput(sort_elements_A->getDescriptorInput(0, VK_SHADER_STAGE_COMPUTE_BIT));
-        histogramDescriptorsAB->addDescriptorInput(sort_histogram->getDescriptorInput(1, VK_SHADER_STAGE_COMPUTE_BIT));
+        sortDescriptorsABMain->addDescriptorInput(sort_elements_A_Main->getDescriptorInput(0, VK_SHADER_STAGE_COMPUTE_BIT));
+        sortDescriptorsABMain->addDescriptorInput(sort_elements_B_Main->getDescriptorInput(1, VK_SHADER_STAGE_COMPUTE_BIT));
 
-        histogramDescriptorsAB->finalize();
-        histogramDescriptorsAB->update();
+        sortDescriptorsABMain->addDescriptorInput(sort_histogram_Main->getDescriptorInput(2, VK_SHADER_STAGE_COMPUTE_BIT));
+
+        sortDescriptorsABMain->addDescriptorInput(sort_indices_A_Main->getDescriptorInput(3, VK_SHADER_STAGE_COMPUTE_BIT));
+        sortDescriptorsABMain->addDescriptorInput(sort_indices_B_Main->getDescriptorInput(4, VK_SHADER_STAGE_COMPUTE_BIT));
+
+        sortDescriptorsABMain->finalize();
+        sortDescriptorsABMain->update();
     }
-    void RendererRayTraced::createHistogramDescriptorsBA() {
-        histogramDescriptorsBA = new DescriptorManager(device);
+    void RendererRayTraced::createSortDescriptorsBAMain() {
+        sortDescriptorsBAMain = new DescriptorManager(device);
 
-        histogramDescriptorsBA->addDescriptorInput(sort_elements_B->getDescriptorInput(0, VK_SHADER_STAGE_COMPUTE_BIT));
-        histogramDescriptorsBA->addDescriptorInput(sort_histogram->getDescriptorInput(1, VK_SHADER_STAGE_COMPUTE_BIT));
+        sortDescriptorsBAMain->addDescriptorInput(sort_elements_B_Main->getDescriptorInput(0, VK_SHADER_STAGE_COMPUTE_BIT));
+        sortDescriptorsBAMain->addDescriptorInput(sort_elements_A_Main->getDescriptorInput(1, VK_SHADER_STAGE_COMPUTE_BIT));
 
-        histogramDescriptorsBA->finalize();
-        histogramDescriptorsBA->update();
+        sortDescriptorsBAMain->addDescriptorInput(sort_histogram_Main->getDescriptorInput(2, VK_SHADER_STAGE_COMPUTE_BIT));
+
+        sortDescriptorsBAMain->addDescriptorInput(sort_indices_B_Main->getDescriptorInput(3, VK_SHADER_STAGE_COMPUTE_BIT));
+        sortDescriptorsBAMain->addDescriptorInput(sort_indices_A_Main->getDescriptorInput(4, VK_SHADER_STAGE_COMPUTE_BIT));
+
+        sortDescriptorsBAMain->finalize();
+        sortDescriptorsBAMain->update();
     }
+
+    void RendererRayTraced::createHistogramDescriptorsABMain() {
+        histogramDescriptorsABMain = new DescriptorManager(device);
+
+        histogramDescriptorsABMain->addDescriptorInput(sort_elements_A_Main->getDescriptorInput(0, VK_SHADER_STAGE_COMPUTE_BIT));
+        histogramDescriptorsABMain->addDescriptorInput(sort_histogram_Main->getDescriptorInput(1, VK_SHADER_STAGE_COMPUTE_BIT));
+
+        histogramDescriptorsABMain->finalize();
+        histogramDescriptorsABMain->update();
+    }
+    void RendererRayTraced::createHistogramDescriptorsBAMain() {
+        histogramDescriptorsBAMain = new DescriptorManager(device);
+
+        histogramDescriptorsBAMain->addDescriptorInput(sort_elements_B_Main->getDescriptorInput(0, VK_SHADER_STAGE_COMPUTE_BIT));
+        histogramDescriptorsBAMain->addDescriptorInput(sort_histogram_Main->getDescriptorInput(1, VK_SHADER_STAGE_COMPUTE_BIT));
+
+        histogramDescriptorsBAMain->finalize();
+        histogramDescriptorsBAMain->update();
+    }
+
+
+    //Descripter for sorting new range
+    void RendererRayTraced::createSortDescriptorsABNew() {
+        sortDescriptorsABNew = new DescriptorManager(device);
+
+        sortDescriptorsABNew->addDescriptorInput(sort_elements_A_New->getDescriptorInput(0, VK_SHADER_STAGE_COMPUTE_BIT));
+        sortDescriptorsABNew->addDescriptorInput(sort_elements_B_New->getDescriptorInput(1, VK_SHADER_STAGE_COMPUTE_BIT));
+
+        sortDescriptorsABNew->addDescriptorInput(sort_histogram_New->getDescriptorInput(2, VK_SHADER_STAGE_COMPUTE_BIT));
+
+        sortDescriptorsABNew->addDescriptorInput(sort_indices_A_New->getDescriptorInput(3, VK_SHADER_STAGE_COMPUTE_BIT));
+        sortDescriptorsABNew->addDescriptorInput(sort_indices_B_New->getDescriptorInput(4, VK_SHADER_STAGE_COMPUTE_BIT));
+
+        sortDescriptorsABNew->finalize();
+        sortDescriptorsABNew->update();
+    }
+    void RendererRayTraced::createSortDescriptorsBANew() {
+        sortDescriptorsBANew = new DescriptorManager(device);
+
+        sortDescriptorsBANew->addDescriptorInput(sort_elements_B_New->getDescriptorInput(0, VK_SHADER_STAGE_COMPUTE_BIT));
+        sortDescriptorsBANew->addDescriptorInput(sort_elements_A_New->getDescriptorInput(1, VK_SHADER_STAGE_COMPUTE_BIT));
+
+        sortDescriptorsBANew->addDescriptorInput(sort_histogram_New->getDescriptorInput(2, VK_SHADER_STAGE_COMPUTE_BIT));
+
+        sortDescriptorsBANew->addDescriptorInput(sort_indices_B_New->getDescriptorInput(3, VK_SHADER_STAGE_COMPUTE_BIT));
+        sortDescriptorsBANew->addDescriptorInput(sort_indices_A_New->getDescriptorInput(4, VK_SHADER_STAGE_COMPUTE_BIT));
+
+        sortDescriptorsBANew->finalize();
+        sortDescriptorsBANew->update();
+    }
+
+    void RendererRayTraced::createHistogramDescriptorsABNew() {
+        histogramDescriptorsABNew = new DescriptorManager(device);
+
+        histogramDescriptorsABNew->addDescriptorInput(sort_elements_A_New->getDescriptorInput(0, VK_SHADER_STAGE_COMPUTE_BIT));
+        histogramDescriptorsABNew->addDescriptorInput(sort_histogram_New->getDescriptorInput(1, VK_SHADER_STAGE_COMPUTE_BIT));
+
+        histogramDescriptorsABNew->finalize();
+        histogramDescriptorsABNew->update();
+    }
+    void RendererRayTraced::createHistogramDescriptorsBANew() {
+        histogramDescriptorsBANew = new DescriptorManager(device);
+
+        histogramDescriptorsBANew->addDescriptorInput(sort_elements_B_New->getDescriptorInput(0, VK_SHADER_STAGE_COMPUTE_BIT));
+        histogramDescriptorsBANew->addDescriptorInput(sort_histogram_New->getDescriptorInput(1, VK_SHADER_STAGE_COMPUTE_BIT));
+
+        histogramDescriptorsBANew->finalize();
+        histogramDescriptorsBANew->update();
+    }
+
+    //Descripter for sorting total range
+    void RendererRayTraced::createSortDescriptorsABTotal() {
+        sortDescriptorsABTotal = new DescriptorManager(device);
+
+        sortDescriptorsABTotal->addDescriptorInput(sort_elements_A_Total->getDescriptorInput(0, VK_SHADER_STAGE_COMPUTE_BIT));
+        sortDescriptorsABTotal->addDescriptorInput(sort_elements_B_Total->getDescriptorInput(1, VK_SHADER_STAGE_COMPUTE_BIT));
+
+        sortDescriptorsABTotal->addDescriptorInput(sort_histogram_Total->getDescriptorInput(2, VK_SHADER_STAGE_COMPUTE_BIT));
+
+        sortDescriptorsABTotal->addDescriptorInput(sort_indices_A_Total->getDescriptorInput(3, VK_SHADER_STAGE_COMPUTE_BIT));
+        sortDescriptorsABTotal->addDescriptorInput(sort_indices_B_Total->getDescriptorInput(4, VK_SHADER_STAGE_COMPUTE_BIT));
+
+        sortDescriptorsABTotal->finalize();
+        sortDescriptorsABTotal->update();
+    }
+    void RendererRayTraced::createSortDescriptorsBATotal() {
+        sortDescriptorsBATotal = new DescriptorManager(device);
+
+        sortDescriptorsBATotal->addDescriptorInput(sort_elements_B_Total->getDescriptorInput(0, VK_SHADER_STAGE_COMPUTE_BIT));
+        sortDescriptorsBATotal->addDescriptorInput(sort_elements_A_Total->getDescriptorInput(1, VK_SHADER_STAGE_COMPUTE_BIT));
+
+        sortDescriptorsBATotal->addDescriptorInput(sort_histogram_Total->getDescriptorInput(2, VK_SHADER_STAGE_COMPUTE_BIT));
+
+        sortDescriptorsBATotal->addDescriptorInput(sort_indices_B_Total->getDescriptorInput(3, VK_SHADER_STAGE_COMPUTE_BIT));
+        sortDescriptorsBATotal->addDescriptorInput(sort_indices_A_Total->getDescriptorInput(4, VK_SHADER_STAGE_COMPUTE_BIT));
+
+        sortDescriptorsBATotal->finalize();
+        sortDescriptorsBATotal->update();
+    }
+
+    void RendererRayTraced::createHistogramDescriptorsABTotal() {
+        histogramDescriptorsABTotal = new DescriptorManager(device);
+
+        histogramDescriptorsABTotal->addDescriptorInput(sort_elements_A_Total->getDescriptorInput(0, VK_SHADER_STAGE_COMPUTE_BIT));
+        histogramDescriptorsABTotal->addDescriptorInput(sort_histogram_Total->getDescriptorInput(1, VK_SHADER_STAGE_COMPUTE_BIT));
+
+        histogramDescriptorsABTotal->finalize();
+        histogramDescriptorsABTotal->update();
+    }
+    void RendererRayTraced::createHistogramDescriptorsBATotal() {
+        histogramDescriptorsBATotal = new DescriptorManager(device);
+
+        histogramDescriptorsBATotal->addDescriptorInput(sort_elements_B_Total->getDescriptorInput(0, VK_SHADER_STAGE_COMPUTE_BIT));
+        histogramDescriptorsBATotal->addDescriptorInput(sort_histogram_Total->getDescriptorInput(1, VK_SHADER_STAGE_COMPUTE_BIT));
+
+        histogramDescriptorsBATotal->finalize();
+        histogramDescriptorsBATotal->update();
+    }
+
+
 
     bool RendererRayTraced::OnInit(Message message) {
         auto [handle, stateW, stateSDL] = WindowSDL::GetState(m_registry);
@@ -571,7 +739,10 @@ namespace vve {
         //commandManager = new CommandManager(device, physicalDevice, surface, graphicsQueue);
         swapchain = new SwapChain(physicalDevice, device, surface, presentQueue, commandManager, m_windowSDLState().m_sdlWindow);
 
-        vplCacheSize = VkExtent2D(50000, 1);
+
+        vplCacheSizeMain = VkExtent2D(200000, 1);
+        vplCacheSizeNew = VkExtent2D(40000, 1);
+        vplCacheSizeTotal = VkExtent2D(vplCacheSizeMain.width + vplCacheSizeNew.width, 1);
 
         //textureManager = new TextureManager(device, physicalDevice, commandManager);
 
@@ -647,23 +818,84 @@ namespace vve {
         reservoirIR_A = new RenderTargetBuffer(swapchain->getExtent().width, swapchain->getExtent().height, ReservoirIR(), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, commandManager, device, physicalDevice);
         reservoirIR_B = new RenderTargetBuffer(swapchain->getExtent().width, swapchain->getExtent().height, ReservoirIR(), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
 
-        vplCache = new RenderTargetBuffer(vplCacheSize.width, 1, VPL(), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
-        vplCacheShading = new RenderTargetBuffer(vplCacheSize.width, 1, VPLShading(), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
-        scoringMetrics = new RenderTargetBuffer(vplCacheSize.width, 1, ScoringMetrics(), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
+        vplCache = new RenderTargetBuffer(vplCacheSizeMain.width, 1, VPL(), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
+        vplCacheShading = new RenderTargetBuffer(vplCacheSizeMain.width, 1, VPLShading(), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
+
+        vplCacheNew = new RenderTargetBuffer(vplCacheSizeNew.width, 1, VPL(), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
+        vplCacheShadingNew = new RenderTargetBuffer(vplCacheSizeNew.width, 1, VPLShading(), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
+
+
+        scoringMetrics = new RenderTargetBuffer(vplCacheSizeMain.width, 1, ScoringMetrics(), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
+        replacmentStatus = new RenderTargetBuffer(vplCacheSizeMain.width, 1, uint32_t(0), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
 
         vplLimits = new RenderTargetBuffer(1, 1, VplLimits(), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
 
-        mutationPixelInedx = new RenderTargetBuffer(vplCacheSize.width, 1, PixelIndex(), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
+        mutationPixelInedx = new RenderTargetBuffer(vplCacheSizeMain.width, 1, PixelIndex(), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
 
-        pdfNearest = new RenderTargetBuffer(vplCacheSize.width, 1, float(), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
+        pdfNearestMain = new RenderTargetBuffer(vplCacheSizeMain.width, 1, float(), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
+        pdfNearestNew = new RenderTargetBuffer(vplCacheSizeNew.width, 1, float(), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
 
-        sort_elements_A = new RenderTargetBuffer(vplCacheSize.width, 1, uint32_t(0), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
-        sort_elements_B = new RenderTargetBuffer(vplCacheSize.width, 1, uint32_t(0), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
+        //Range of main VPLs
+        sort_elements_A_Main = new RenderTargetBuffer(vplCacheSizeMain.width, 1, uint32_t(0), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
+        sort_elements_B_Main = new RenderTargetBuffer(vplCacheSizeMain.width, 1, uint32_t(0), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
 
-        sort_indices_A = new RenderTargetBuffer(vplCacheSize.width, 1, uint32_t(0), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
-        sort_indices_B = new RenderTargetBuffer(vplCacheSize.width, 1, uint32_t(0), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
+        sort_indices_A_Main = new RenderTargetBuffer(vplCacheSizeMain.width, 1, uint32_t(0), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
+        sort_indices_B_Main = new RenderTargetBuffer(vplCacheSizeMain.width, 1, uint32_t(0), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
 
-        sort_histogram = new RenderTargetBuffer(vplCacheSize.width, 1, uint32_t(0), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
+        sort_histogram_Main = new RenderTargetBuffer(vplCacheSizeMain.width, 1, uint32_t(0), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
+
+        //Range of new VPLs
+        sort_elements_A_New = new RenderTargetBuffer(vplCacheSizeNew.width, 1, uint32_t(0), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
+        sort_elements_B_New = new RenderTargetBuffer(vplCacheSizeNew.width, 1, uint32_t(0), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
+
+        sort_indices_A_New = new RenderTargetBuffer(vplCacheSizeNew.width, 1, uint32_t(0), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
+        sort_indices_B_New = new RenderTargetBuffer(vplCacheSizeNew.width, 1, uint32_t(0), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
+
+        sort_histogram_New = new RenderTargetBuffer(vplCacheSizeNew.width, 1, uint32_t(0), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
+
+        //Range of all VPLs
+        sort_elements_A_Total = new RenderTargetBuffer(vplCacheSizeTotal.width, 1, uint32_t(0), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
+        sort_elements_B_Total = new RenderTargetBuffer(vplCacheSizeTotal.width, 1, uint32_t(0), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
+
+        sort_indices_A_Total = new RenderTargetBuffer(vplCacheSizeTotal.width, 1, uint32_t(0), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
+        sort_indices_B_Total = new RenderTargetBuffer(vplCacheSizeTotal.width, 1, uint32_t(0), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
+
+        sort_histogram_Total = new RenderTargetBuffer(vplCacheSizeTotal.width, 1, uint32_t(0), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
+
+
+        //SEPERATION
+        /*
+        seperationBlockCount = vplCacheSizeTotal.width / workGroupSize;
+
+        OutputLow = new RenderTargetBuffer(vplCacheSizeMain.width, 1, uint32_t(0), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
+        OutputHigh = new RenderTargetBuffer(vplCacheSizeNew.width, 1, uint32_t(0), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
+
+
+        ScanInput = new RenderTargetBuffer(seperationBlockCount, 1, uint32_t(0), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
+        ParentOffsets = new RenderTargetBuffer(seperationBlockCount, 1, uint32_t(0), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
+        BlockOffsets = new RenderTargetBuffer(seperationBlockCount, 1, uint32_t(0), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
+        BlockCounts = new RenderTargetBuffer(seperationBlockCount, 1, uint32_t(0), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
+        ScanOutput = new RenderTargetBuffer(seperationBlockCount, 1, uint32_t(0), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
+        ScanGroupSums = new RenderTargetBuffer(seperationBlockCount, 1, uint32_t(0), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, commandManager, device, physicalDevice);
+
+        seperationUniformsBuffer.resize(MAX_FRAMES_IN_FLIGHT);
+        for (int i = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
+            seperationUniformsBuffer[i] = new HostBuffer<InstantRadiosityUniforms>(1, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, 0, device, physicalDevice);
+        }
+
+        InstantRadiosityUniforms uboIR{};
+
+        uboIR.VPLCacheSizeMain = vplCacheSizeMain.width;
+        uboIR.VPLCacheSizeNew = vplCacheSizeNew.width;
+        uboIR.VPLCacheSizeTotal = vplCacheSizeTotal.width;
+        //hardcoded for now!
+        uboIR.min = glm::vec3(-16.0, -10.0, -2.0);
+        uboIR.max = glm::vec3(16.0, 10.0, 12.0);
+
+        instantRadiosityUniformsBuffer[currentImage]->updateBuffer(&uboIR, 1);
+        */
+        //SEPERATION
+
 
         //raytracing
         RtTarget = new RenderTarget(swapchain->getExtent().width, swapchain->getExtent().height, VK_FORMAT_R16G16B16A16_SFLOAT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_STORAGE_BIT, VK_IMAGE_ASPECT_COLOR_BIT, commandManager, device, physicalDevice);
@@ -875,7 +1107,7 @@ namespace vve {
         createVPLGenerationDescriptors();
         createInstantRadiosityDescriptors();
 
-        vplGenerationRandomReplacment = new PiplineRaytraced(device, physicalDevice, commandManager, m_rtProperties, commonDescriptors, instantRadiosityDescriptors, vplGenerationDescriptors, vplCacheSize, "shaders/PathTracing/raygen_vpl_generation_random_replacment.rgen.spv", VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
+        vplGenerationRandomReplacment = new PiplineRaytraced(device, physicalDevice, commandManager, m_rtProperties, commonDescriptors, instantRadiosityDescriptors, vplGenerationDescriptors, vplCacheSizeMain, "shaders/PathTracing/raygen_vpl_generation_random_replacment.rgen.spv", VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
         restirGI_spatial->bindRenderTarget(normalTarget);
         restirGI_spatial->bindRenderTarget(positionTarget);
 
@@ -944,63 +1176,162 @@ namespace vve {
         //pdf estimation    
         createMortonCodeDescriptors();
 
-        createSortDescriptorsAB();
-        createSortDescriptorsBA();
-        createHistogramDescriptorsAB();
-        createHistogramDescriptorsBA();
+        createSortDescriptorsABMain();
+        createSortDescriptorsBAMain();
+        createHistogramDescriptorsABMain();
+        createHistogramDescriptorsBAMain();
 
-        mortonCode = new PipelineFilter(device, physicalDevice, commandManager, mortonCodeDescriptors, vplCacheSize, VkExtent2D(16, 16), "shaders/PathTracing/IR_Morton_Code.spv", VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
+        createSortDescriptorsABNew();
+        createSortDescriptorsBANew();
+        createHistogramDescriptorsABNew();
+        createHistogramDescriptorsBANew();
+
+        createSortDescriptorsABTotal();
+        createSortDescriptorsBATotal();
+        createHistogramDescriptorsABTotal();
+        createHistogramDescriptorsBATotal();
+
+        mortonCode = new PipelineFilter(device, physicalDevice, commandManager, mortonCodeDescriptors, vplCacheSizeTotal, VkExtent2D(16, 16), "shaders/PathTracing/IR_Morton_Code.spv", VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
         mortonCode->initComputePipeline();
 
-        uint32_t globalInvocationSize = vplCacheSize.width / NUM_BLOCKS_PER_WORKGROUP;
-        uint32_t remainder = vplCacheSize.width % NUM_BLOCKS_PER_WORKGROUP;
-        globalInvocationSize += remainder > 0 ? 1 : 0;
 
-        VkExtent2D sortExtent = VkExtent2D(globalInvocationSize, 1);
+        //Setup for main cache sort
+        uint32_t globalInvocationSizeMain = vplCacheSizeMain.width / NUM_BLOCKS_PER_WORKGROUP;
+        uint32_t remainderMain = vplCacheSizeMain.width % NUM_BLOCKS_PER_WORKGROUP;
+        globalInvocationSizeMain += remainderMain > 0 ? 1 : 0;
 
-        uint32_t workGroupSize = 256;
+        VkExtent2D sortExtentMain = VkExtent2D(globalInvocationSizeMain, 1);
 
-        pushConstants1.g_num_elements = vplCacheSize.width;
-        pushConstants1.g_shift = 0;
-        pushConstants1.g_num_workgroups = (globalInvocationSize + workGroupSize - 1) / workGroupSize;
-        pushConstants1.g_num_blocks_per_workgroup = NUM_BLOCKS_PER_WORKGROUP;
+        pushConstants1Main.g_num_elements = vplCacheSizeMain.width;
+        pushConstants1Main.g_shift = 0;
+        pushConstants1Main.g_num_workgroups = (globalInvocationSizeMain + workGroupSize - 1) / workGroupSize;
+        pushConstants1Main.g_num_blocks_per_workgroup = NUM_BLOCKS_PER_WORKGROUP;
 
-        pushConstants2.g_num_elements = vplCacheSize.width;
-        pushConstants2.g_shift = 8;
-        pushConstants2.g_num_workgroups = (globalInvocationSize + workGroupSize - 1) / workGroupSize;
-        pushConstants2.g_num_blocks_per_workgroup = NUM_BLOCKS_PER_WORKGROUP;
+        pushConstants2Main.g_num_elements = vplCacheSizeMain.width;
+        pushConstants2Main.g_shift = 8;
+        pushConstants2Main.g_num_workgroups = (globalInvocationSizeMain + workGroupSize - 1) / workGroupSize;
+        pushConstants2Main.g_num_blocks_per_workgroup = NUM_BLOCKS_PER_WORKGROUP;
 
-        pushConstants3.g_num_elements = vplCacheSize.width;
-        pushConstants3.g_shift = 16;
-        pushConstants3.g_num_workgroups = (globalInvocationSize + workGroupSize - 1) / workGroupSize;
-        pushConstants3.g_num_blocks_per_workgroup = NUM_BLOCKS_PER_WORKGROUP;
+        pushConstants3Main.g_num_elements = vplCacheSizeMain.width;
+        pushConstants3Main.g_shift = 16;
+        pushConstants3Main.g_num_workgroups = (globalInvocationSizeMain + workGroupSize - 1) / workGroupSize;
+        pushConstants3Main.g_num_blocks_per_workgroup = NUM_BLOCKS_PER_WORKGROUP;
 
-        pushConstants4.g_num_elements = vplCacheSize.width;
-        pushConstants4.g_shift = 24;
-        pushConstants4.g_num_workgroups = (globalInvocationSize + workGroupSize - 1) / workGroupSize;
-        pushConstants4.g_num_blocks_per_workgroup = NUM_BLOCKS_PER_WORKGROUP;
+        pushConstants4Main.g_num_elements = vplCacheSizeMain.width;
+        pushConstants4Main.g_shift = 24;
+        pushConstants4Main.g_num_workgroups = (globalInvocationSizeMain + workGroupSize - 1) / workGroupSize;
+        pushConstants4Main.g_num_blocks_per_workgroup = NUM_BLOCKS_PER_WORKGROUP;
 
-        sortPiplineAB = new PipelineFilter(device, physicalDevice, commandManager, sortDescriptorsAB, sortExtent, VkExtent2D(workGroupSize, workGroupSize), "shaders/PathTracing/IR_Radix.spv", VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, sizeof(PushConstantsSort));
-        sortPiplineBA = new PipelineFilter(device, physicalDevice, commandManager, sortDescriptorsBA, sortExtent, VkExtent2D(workGroupSize, workGroupSize), "shaders/PathTracing/IR_Radix.spv", VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, sizeof(PushConstantsSort));
-        sortPiplineAB->initComputePipeline();
-        sortPiplineBA->initComputePipeline();
-
-
-        histogramPiplineAB = new PipelineFilter(device, physicalDevice, commandManager, histogramDescriptorsAB, sortExtent, VkExtent2D(workGroupSize, workGroupSize), "shaders/PathTracing/IR_Radix_Histogram.spv", VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, sizeof(PushConstantsSort));
-        histogramPiplineBA = new PipelineFilter(device, physicalDevice, commandManager, histogramDescriptorsBA, sortExtent, VkExtent2D(workGroupSize, workGroupSize), "shaders/PathTracing/IR_Radix_Histogram.spv", VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, sizeof(PushConstantsSort));
-        histogramPiplineAB->initComputePipeline();
-        histogramPiplineBA->initComputePipeline();
-
-        createPdfEstimationDescriptors();
-
-        pdfEstimation = new PipelineFilter(device, physicalDevice, commandManager, pdfEstimationDescriptors, vplCacheSize, VkExtent2D(16, 16), "shaders/PathTracing/IR_PDF_Estimation.spv", VK_PIPELINE_STAGE_RAY_TRACING_SHADER_BIT_KHR);
-        pdfEstimation->initComputePipeline();
+        sortPiplineABMain = new PipelineFilter(device, physicalDevice, commandManager, sortDescriptorsABMain, sortExtentMain, VkExtent2D(workGroupSize, workGroupSize), "shaders/PathTracing/IR_Radix.spv", VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, sizeof(PushConstantsSort));
+        sortPiplineBAMain = new PipelineFilter(device, physicalDevice, commandManager, sortDescriptorsBAMain, sortExtentMain, VkExtent2D(workGroupSize, workGroupSize), "shaders/PathTracing/IR_Radix.spv", VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, sizeof(PushConstantsSort));
+        sortPiplineABMain->initComputePipeline();
+        sortPiplineBAMain->initComputePipeline();
 
 
-        createScoringDescriptors();
+        histogramPiplineABMain = new PipelineFilter(device, physicalDevice, commandManager, histogramDescriptorsABMain, sortExtentMain, VkExtent2D(workGroupSize, workGroupSize), "shaders/PathTracing/IR_Radix_Histogram.spv", VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, sizeof(PushConstantsSort));
+        histogramPiplineBAMain = new PipelineFilter(device, physicalDevice, commandManager, histogramDescriptorsBAMain, sortExtentMain, VkExtent2D(workGroupSize, workGroupSize), "shaders/PathTracing/IR_Radix_Histogram.spv", VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, sizeof(PushConstantsSort));
+        histogramPiplineABMain->initComputePipeline();
+        histogramPiplineBAMain->initComputePipeline();
 
-        scoring = new PipelineFilter(device, physicalDevice, commandManager, scoringDescriptors, vplCacheSize, VkExtent2D(16, 16), "shaders/PathTracing/IR_Scoring.spv", VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
-        scoring->initComputePipeline();
+
+        //Setup for new cache sort
+        uint32_t globalInvocationSizeNew = vplCacheSizeNew.width / NUM_BLOCKS_PER_WORKGROUP;
+        uint32_t remainderNew = vplCacheSizeNew.width % NUM_BLOCKS_PER_WORKGROUP;
+        globalInvocationSizeNew += remainderNew > 0 ? 1 : 0;
+
+        VkExtent2D sortExtentNew = VkExtent2D(globalInvocationSizeNew, 1);
+
+        pushConstants1New.g_num_elements = vplCacheSizeNew.width;
+        pushConstants1New.g_shift = 0;
+        pushConstants1New.g_num_workgroups = (globalInvocationSizeNew + workGroupSize - 1) / workGroupSize;
+        pushConstants1New.g_num_blocks_per_workgroup = NUM_BLOCKS_PER_WORKGROUP;
+
+        pushConstants2New.g_num_elements = vplCacheSizeNew.width;
+        pushConstants2New.g_shift = 8;
+        pushConstants2New.g_num_workgroups = (globalInvocationSizeNew + workGroupSize - 1) / workGroupSize;
+        pushConstants2New.g_num_blocks_per_workgroup = NUM_BLOCKS_PER_WORKGROUP;
+
+        pushConstants3New.g_num_elements = vplCacheSizeNew.width;
+        pushConstants3New.g_shift = 16;
+        pushConstants3New.g_num_workgroups = (globalInvocationSizeNew + workGroupSize - 1) / workGroupSize;
+        pushConstants3New.g_num_blocks_per_workgroup = NUM_BLOCKS_PER_WORKGROUP;
+
+        pushConstants4New.g_num_elements = vplCacheSizeNew.width;
+        pushConstants4New.g_shift = 24;
+        pushConstants4New.g_num_workgroups = (globalInvocationSizeNew + workGroupSize - 1) / workGroupSize;
+        pushConstants4New.g_num_blocks_per_workgroup = NUM_BLOCKS_PER_WORKGROUP;
+
+        sortPiplineABNew = new PipelineFilter(device, physicalDevice, commandManager, sortDescriptorsABNew, sortExtentNew, VkExtent2D(workGroupSize, workGroupSize), "shaders/PathTracing/IR_Radix.spv", VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, sizeof(PushConstantsSort));
+        sortPiplineBANew = new PipelineFilter(device, physicalDevice, commandManager, sortDescriptorsBANew, sortExtentNew, VkExtent2D(workGroupSize, workGroupSize), "shaders/PathTracing/IR_Radix.spv", VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, sizeof(PushConstantsSort));
+        sortPiplineABNew->initComputePipeline();
+        sortPiplineBANew->initComputePipeline();
+
+
+        histogramPiplineABNew = new PipelineFilter(device, physicalDevice, commandManager, histogramDescriptorsABNew, sortExtentNew, VkExtent2D(workGroupSize, workGroupSize), "shaders/PathTracing/IR_Radix_Histogram.spv", VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, sizeof(PushConstantsSort));
+        histogramPiplineBANew = new PipelineFilter(device, physicalDevice, commandManager, histogramDescriptorsBANew, sortExtentNew, VkExtent2D(workGroupSize, workGroupSize), "shaders/PathTracing/IR_Radix_Histogram.spv", VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, sizeof(PushConstantsSort));
+        histogramPiplineABNew->initComputePipeline();
+        histogramPiplineBANew->initComputePipeline();
+
+
+        //Setup for total cache sort
+        uint32_t globalInvocationSizeTotal = vplCacheSizeTotal.width / NUM_BLOCKS_PER_WORKGROUP;
+        uint32_t remainderTotal = vplCacheSizeTotal.width % NUM_BLOCKS_PER_WORKGROUP;
+        globalInvocationSizeTotal += remainderTotal > 0 ? 1 : 0;
+
+        VkExtent2D sortExtentTotal = VkExtent2D(globalInvocationSizeTotal, 1);
+
+        pushConstants1Total.g_num_elements = vplCacheSizeTotal.width;
+        pushConstants1Total.g_shift = 0;
+        pushConstants1Total.g_num_workgroups = (globalInvocationSizeTotal + workGroupSize - 1) / workGroupSize;
+        pushConstants1Total.g_num_blocks_per_workgroup = NUM_BLOCKS_PER_WORKGROUP;
+
+        pushConstants2Total.g_num_elements = vplCacheSizeTotal.width;
+        pushConstants2Total.g_shift = 8;
+        pushConstants2Total.g_num_workgroups = (globalInvocationSizeTotal + workGroupSize - 1) / workGroupSize;
+        pushConstants2Total.g_num_blocks_per_workgroup = NUM_BLOCKS_PER_WORKGROUP;
+
+        pushConstants3Total.g_num_elements = vplCacheSizeTotal.width;
+        pushConstants3Total.g_shift = 16;
+        pushConstants3Total.g_num_workgroups = (globalInvocationSizeTotal + workGroupSize - 1) / workGroupSize;
+        pushConstants3Total.g_num_blocks_per_workgroup = NUM_BLOCKS_PER_WORKGROUP;
+
+        pushConstants4Total.g_num_elements = vplCacheSizeTotal.width;
+        pushConstants4Total.g_shift = 24;
+        pushConstants4Total.g_num_workgroups = (globalInvocationSizeTotal + workGroupSize - 1) / workGroupSize;
+        pushConstants4Total.g_num_blocks_per_workgroup = NUM_BLOCKS_PER_WORKGROUP;
+
+        sortPiplineABTotal = new PipelineFilter(device, physicalDevice, commandManager, sortDescriptorsABTotal, sortExtentTotal, VkExtent2D(workGroupSize, workGroupSize), "shaders/PathTracing/IR_Radix.spv", VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, sizeof(PushConstantsSort));
+        sortPiplineBATotal = new PipelineFilter(device, physicalDevice, commandManager, sortDescriptorsBATotal, sortExtentTotal, VkExtent2D(workGroupSize, workGroupSize), "shaders/PathTracing/IR_Radix.spv", VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, sizeof(PushConstantsSort));
+        sortPiplineABTotal->initComputePipeline();
+        sortPiplineBATotal->initComputePipeline();
+
+
+        histogramPiplineABTotal = new PipelineFilter(device, physicalDevice, commandManager, histogramDescriptorsABTotal, sortExtentTotal, VkExtent2D(workGroupSize, workGroupSize), "shaders/PathTracing/IR_Radix_Histogram.spv", VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, sizeof(PushConstantsSort));
+        histogramPiplineBATotal = new PipelineFilter(device, physicalDevice, commandManager, histogramDescriptorsBATotal, sortExtentTotal, VkExtent2D(workGroupSize, workGroupSize), "shaders/PathTracing/IR_Radix_Histogram.spv", VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, sizeof(PushConstantsSort));
+        histogramPiplineABTotal->initComputePipeline();
+        histogramPiplineBATotal->initComputePipeline();
+
+
+
+        createPdfEstimationDescriptorsMain();
+        createPdfEstimationDescriptorsNew();
+
+        pdfEstimationMain = new PipelineFilter(device, physicalDevice, commandManager, pdfEstimationDescriptorsMain, vplCacheSizeMain, VkExtent2D(16, 16), "shaders/PathTracing/IR_PDF_Estimation.spv", VK_PIPELINE_STAGE_RAY_TRACING_SHADER_BIT_KHR);
+        pdfEstimationMain->initComputePipeline();
+
+        pdfEstimationNew = new PipelineFilter(device, physicalDevice, commandManager, pdfEstimationDescriptorsNew, vplCacheSizeTotal, VkExtent2D(16, 16), "shaders/PathTracing/IR_PDF_Estimation_New_VPLs.spv", VK_PIPELINE_STAGE_RAY_TRACING_SHADER_BIT_KHR);
+        pdfEstimationNew->initComputePipeline();
+
+
+        createScoringDescriptorsMain();
+
+        scoringMain = new PipelineFilter(device, physicalDevice, commandManager, scoringDescriptorsMain, vplCacheSizeMain, VkExtent2D(16, 16), "shaders/PathTracing/IR_Scoring.spv", VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
+        scoringMain->initComputePipeline();
+
+        createScoringDescriptorsNew();
+
+        scoringNew = new PipelineFilter(device, physicalDevice, commandManager, scoringDescriptorsNew, vplCacheSizeNew, VkExtent2D(16, 16), "shaders/PathTracing/IR_Scoring_New_VPLs.spv", VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
+        scoringNew->initComputePipeline();
 
         createScoringVisualizationDescriptors();
 
@@ -1010,10 +1341,19 @@ namespace vve {
 
         createLimitDescriptors();
 
-        limitCalculation = new PipelineFilter(device, physicalDevice, commandManager, limitDescriptors, vplCacheSize, VkExtent2D(16, 16), "shaders/PathTracing/IR_Set_Replacment_Limits.spv", VK_PIPELINE_STAGE_RAY_TRACING_SHADER_BIT_KHR);
+        limitCalculation = new PipelineFilter(device, physicalDevice, commandManager, limitDescriptors, vplCacheSizeMain, VkExtent2D(16, 16), "shaders/PathTracing/IR_Set_Replacment_Limits.spv", VK_PIPELINE_STAGE_RAY_TRACING_SHADER_BIT_KHR);
         limitCalculation->initComputePipeline();
 
-        vplGenerationEvolutionaryReplacment = new PiplineRaytraced(device, physicalDevice, commandManager, m_rtProperties, commonDescriptors, instantRadiosityDescriptors, vplGenerationDescriptors, vplCacheSize, "shaders/PathTracing/IR_VPL_Generation_Evolutionary.rgen.spv", VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
+        createreplacmentVisualizationDescriptors();
+
+        replacmentVisualization = new PipelineFilter(device, physicalDevice, commandManager, replacmentVisualizationDescriptors, swapchain->getExtent(), VkExtent2D(16, 16), "shaders/PathTracing/IR_Replacment_Visualization.spv", VK_PIPELINE_STAGE_RAY_TRACING_SHADER_BIT_KHR);
+        replacmentVisualization->bindRenderTarget(RtTarget);
+        replacmentVisualization->initComputePipeline();
+
+        setReplacmentStatus = new PipelineFilter(device, physicalDevice, commandManager, replacmentVisualizationDescriptors, vplCacheSizeMain, VkExtent2D(16, 16), "shaders/PathTracing/IR_Replacment_Status.spv", VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
+        setReplacmentStatus->initComputePipeline();
+
+        vplGenerationEvolutionaryReplacment = new PiplineRaytraced(device, physicalDevice, commandManager, m_rtProperties, commonDescriptors, instantRadiosityDescriptors, vplGenerationDescriptors, vplCacheSizeMain, "shaders/PathTracing/IR_VPL_Generation_Evolutionary.rgen.spv", VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
         vplGenerationEvolutionaryReplacment->bindRenderTarget(normalTarget);
         vplGenerationEvolutionaryReplacment->bindRenderTarget(positionTarget);
 
@@ -1135,6 +1475,7 @@ namespace vve {
         rtTargetsDescriptors->update();
         combinePassDescriptors->update();
         scoringVisualizationDescriptors->update();
+        replacmentVisualizationDescriptors->update();
         reprojectionPassDescriptors->update();
         restir_temporal_descriptors->update();
         restir_spatial_descriptors->update();
@@ -1159,6 +1500,7 @@ namespace vve {
 
         combinePass->setExtent(swapchain->getExtent());
         scoringVisualization->setExtent(swapchain->getExtent());
+        replacmentVisualization->setExtent(swapchain->getExtent());
         reprojectionPass->setExtent(swapchain->getExtent());
 
 
@@ -1257,19 +1599,35 @@ namespace vve {
             if (m_renderSettings().domain == vvh::IlluminationDomain::COMBINED || m_renderSettings().domain == vvh::IlluminationDomain::INDIRECT) {
                 mortonCode->recordCommandBuffer(currentFrame);
 
-                histogramPiplineAB->recordCommandBuffer(currentFrame, &pushConstants1);
-                sortPiplineAB->recordCommandBuffer(currentFrame, &pushConstants1);
+                //Estimate Pdf of the main cache only taking vpls into account that are in the main cache
+                histogramPiplineABMain->recordCommandBuffer(currentFrame, &pushConstants1Main);
+                sortPiplineABMain->recordCommandBuffer(currentFrame, &pushConstants1Main);
 
-                histogramPiplineBA->recordCommandBuffer(currentFrame, &pushConstants2);
-                sortPiplineBA->recordCommandBuffer(currentFrame, &pushConstants2);
+                histogramPiplineBAMain->recordCommandBuffer(currentFrame, &pushConstants2Main);
+                sortPiplineBAMain->recordCommandBuffer(currentFrame, &pushConstants2Main);
 
-                histogramPiplineAB->recordCommandBuffer(currentFrame, &pushConstants3);
-                sortPiplineAB->recordCommandBuffer(currentFrame, &pushConstants3);
+                histogramPiplineABMain->recordCommandBuffer(currentFrame, &pushConstants3Main);
+                sortPiplineABMain->recordCommandBuffer(currentFrame, &pushConstants3Main);
 
-                histogramPiplineBA->recordCommandBuffer(currentFrame, &pushConstants4);
-                sortPiplineBA->recordCommandBuffer(currentFrame, &pushConstants4);
+                histogramPiplineBAMain->recordCommandBuffer(currentFrame, &pushConstants4Main);
+                sortPiplineBAMain->recordCommandBuffer(currentFrame, &pushConstants4Main);
 
-                pdfEstimation->recordCommandBuffer(currentFrame);
+                pdfEstimationMain->recordCommandBuffer(currentFrame);
+
+                //Estimate Pdf of the new cache only taking all vpls into account
+                histogramPiplineABTotal->recordCommandBuffer(currentFrame, &pushConstants1Total);
+                sortPiplineABTotal->recordCommandBuffer(currentFrame, &pushConstants1Total);
+
+                histogramPiplineBATotal->recordCommandBuffer(currentFrame, &pushConstants2Total);
+                sortPiplineBATotal->recordCommandBuffer(currentFrame, &pushConstants2Total);
+
+                histogramPiplineABTotal->recordCommandBuffer(currentFrame, &pushConstants3Total);
+                sortPiplineABTotal->recordCommandBuffer(currentFrame, &pushConstants3Total);
+
+                histogramPiplineBATotal->recordCommandBuffer(currentFrame, &pushConstants4Total);
+                sortPiplineBATotal->recordCommandBuffer(currentFrame, &pushConstants4Total);
+
+                pdfEstimationNew->recordCommandBuffer(currentFrame);
 
                 restir_IR_temporal->recordCommandBuffer(currentFrame);
                 restir_IR_spatial->recordCommandBuffer(currentFrame);
@@ -1278,23 +1636,47 @@ namespace vve {
                     scoringVisualization->recordCommandBuffer(currentFrame);
                 }
 
-                scoring->recordCommandBuffer(currentFrame); 
+                scoringMain->recordCommandBuffer(currentFrame); 
+                scoringNew->recordCommandBuffer(currentFrame);
 
-                histogramPiplineAB->recordCommandBuffer(currentFrame, &pushConstants1);
-                sortPiplineAB->recordCommandBuffer(currentFrame, &pushConstants1);
+                //sort main vpl cache by score
+                histogramPiplineABMain->recordCommandBuffer(currentFrame, &pushConstants1Main);
+                sortPiplineABMain->recordCommandBuffer(currentFrame, &pushConstants1Main);
 
-                histogramPiplineBA->recordCommandBuffer(currentFrame, &pushConstants2);
-                sortPiplineBA->recordCommandBuffer(currentFrame, &pushConstants2);
+                histogramPiplineBAMain->recordCommandBuffer(currentFrame, &pushConstants2Main);
+                sortPiplineBAMain->recordCommandBuffer(currentFrame, &pushConstants2Main);
 
-                histogramPiplineAB->recordCommandBuffer(currentFrame, &pushConstants3);
-                sortPiplineAB->recordCommandBuffer(currentFrame, &pushConstants3);
+                histogramPiplineABMain->recordCommandBuffer(currentFrame, &pushConstants3Main);
+                sortPiplineABMain->recordCommandBuffer(currentFrame, &pushConstants3Main);
 
-                histogramPiplineBA->recordCommandBuffer(currentFrame, &pushConstants4);
-                sortPiplineBA->recordCommandBuffer(currentFrame, &pushConstants4);
+                histogramPiplineBAMain->recordCommandBuffer(currentFrame, &pushConstants4Main);
+                sortPiplineBAMain->recordCommandBuffer(currentFrame, &pushConstants4Main);
+
+
+                //sort new vpl cache by score
+                histogramPiplineABNew->recordCommandBuffer(currentFrame, &pushConstants1New);
+                sortPiplineABNew->recordCommandBuffer(currentFrame, &pushConstants1New);
+
+                histogramPiplineBANew->recordCommandBuffer(currentFrame, &pushConstants2New);
+                sortPiplineBANew->recordCommandBuffer(currentFrame, &pushConstants2New);
+
+                histogramPiplineABNew->recordCommandBuffer(currentFrame, &pushConstants3New);
+                sortPiplineABNew->recordCommandBuffer(currentFrame, &pushConstants3New);
+
+                histogramPiplineBANew->recordCommandBuffer(currentFrame, &pushConstants4New);
+                sortPiplineBANew->recordCommandBuffer(currentFrame, &pushConstants4New);
+
 
                 limitCalculation->recordCommandBuffer(currentFrame);
 
-                vplGenerationEvolutionaryReplacment->recordCommandBuffer(currentFrame);
+                if (m_renderSettings().useReplacmentVisualization) {
+                    setReplacmentStatus->recordCommandBuffer(currentFrame);
+                    replacmentVisualization->recordCommandBuffer(currentFrame);
+                }
+                if (m_renderSettings().replacmentMethode != vvh::ReplacmentMethod::NOREPLACMENT) {
+                    vplGenerationEvolutionaryReplacment->recordCommandBuffer(currentFrame);
+                }
+                
             }
 
             break;
@@ -1306,41 +1688,25 @@ namespace vve {
         }
         case vvh::RenderMethode::IR:
         {
-            vplGenerationRandomReplacment->recordCommandBuffer(currentFrame);
+            if (m_renderSettings().replacmentMethode != vvh::ReplacmentMethod::NOREPLACMENT) {
+                vplGenerationRandomReplacment->recordCommandBuffer(currentFrame);
+            }
 
             mortonCode->recordCommandBuffer(currentFrame);
 
-            histogramPiplineAB->recordCommandBuffer(currentFrame, &pushConstants1);
-            sortPiplineAB->recordCommandBuffer(currentFrame, &pushConstants1);
+            histogramPiplineABMain->recordCommandBuffer(currentFrame, &pushConstants1Main);
+            sortPiplineABMain->recordCommandBuffer(currentFrame, &pushConstants1Main);
 
-            histogramPiplineBA->recordCommandBuffer(currentFrame, &pushConstants2);
-            sortPiplineBA->recordCommandBuffer(currentFrame, &pushConstants2);
+            histogramPiplineBAMain->recordCommandBuffer(currentFrame, &pushConstants2Main);
+            sortPiplineBAMain->recordCommandBuffer(currentFrame, &pushConstants2Main);
 
-            histogramPiplineAB->recordCommandBuffer(currentFrame, &pushConstants3);
-            sortPiplineAB->recordCommandBuffer(currentFrame, &pushConstants3);
+            histogramPiplineABMain->recordCommandBuffer(currentFrame, &pushConstants3Main);
+            sortPiplineABMain->recordCommandBuffer(currentFrame, &pushConstants3Main);
 
-            histogramPiplineBA->recordCommandBuffer(currentFrame, &pushConstants4);
-            sortPiplineBA->recordCommandBuffer(currentFrame, &pushConstants4);
+            histogramPiplineBAMain->recordCommandBuffer(currentFrame, &pushConstants4Main);
+            sortPiplineBAMain->recordCommandBuffer(currentFrame, &pushConstants4Main);
 
-            pdfEstimation->recordCommandBuffer(currentFrame);
-
-
-            /*
-            std::vector<uint32_t> sotedMortonCodes = sort_elements_A->getData(currentFrame);
-
-            std::cout << "smallest element: " << sotedMortonCodes[0] << "\n";
-            std::cout << "largest element: " << sotedMortonCodes[vplCacheSize.width -1] << "\n";
-
-            bool isSorted = true;
-
-            for (int i = 1; i < vplCacheSize.width; i++) {
-                if (sotedMortonCodes[i] < sotedMortonCodes[i - 1]) {
-                    isSorted = false;
-                }
-            }
-
-            std::cout << "is sorted: " << isSorted << "\n";
-            */
+            pdfEstimationMain->recordCommandBuffer(currentFrame);
 
             InstantRadiosityNaiveSampling->recordCommandBuffer(currentFrame);
             break;
@@ -1351,19 +1717,19 @@ namespace vve {
 
             mortonCode->recordCommandBuffer(currentFrame);
 
-            histogramPiplineAB->recordCommandBuffer(currentFrame, &pushConstants1);
-            sortPiplineAB->recordCommandBuffer(currentFrame, &pushConstants1);
+            histogramPiplineABMain->recordCommandBuffer(currentFrame, &pushConstants1Main);
+            sortPiplineABMain->recordCommandBuffer(currentFrame, &pushConstants1Main);
 
-            histogramPiplineBA->recordCommandBuffer(currentFrame, &pushConstants2);
-            sortPiplineBA->recordCommandBuffer(currentFrame, &pushConstants2);
+            histogramPiplineBAMain->recordCommandBuffer(currentFrame, &pushConstants2Main);
+            sortPiplineBAMain->recordCommandBuffer(currentFrame, &pushConstants2Main);
 
-            histogramPiplineAB->recordCommandBuffer(currentFrame, &pushConstants3);
-            sortPiplineAB->recordCommandBuffer(currentFrame, &pushConstants3);
+            histogramPiplineABMain->recordCommandBuffer(currentFrame, &pushConstants3Main);
+            sortPiplineABMain->recordCommandBuffer(currentFrame, &pushConstants3Main);
 
-            histogramPiplineBA->recordCommandBuffer(currentFrame, &pushConstants4);
-            sortPiplineBA->recordCommandBuffer(currentFrame, &pushConstants4);
+            histogramPiplineBAMain->recordCommandBuffer(currentFrame, &pushConstants4Main);
+            sortPiplineBAMain->recordCommandBuffer(currentFrame, &pushConstants4Main);
 
-            pdfEstimation->recordCommandBuffer(currentFrame);
+            pdfEstimationMain->recordCommandBuffer(currentFrame);
 
             restir_IR_temporal->recordCommandBuffer(currentFrame);
             restir_IR_spatial->recordCommandBuffer(currentFrame);
@@ -1498,7 +1864,9 @@ namespace vve {
 
         InstantRadiosityUniforms uboIR{};
 
-        uboIR.LVCSize = vplCacheSize.width;
+        uboIR.VPLCacheSizeMain = vplCacheSizeMain.width;
+        uboIR.VPLCacheSizeNew = vplCacheSizeNew.width;
+        uboIR.VPLCacheSizeTotal = vplCacheSizeTotal.width;
         //hardcoded for now!
         uboIR.min = glm::vec3(-16.0, -10.0, -2.0);
         uboIR.max = glm::vec3(16.0, 10.0, 12.0);
@@ -1518,10 +1886,13 @@ namespace vve {
             rtDescriptors->destroyDescriptorSets();
             instantRadiosityDescriptors->destroyDescriptorSets();
             mortonCodeDescriptors->destroyDescriptorSets();
-            pdfEstimationDescriptors->destroyDescriptorSets();
-            scoringDescriptors->destroyDescriptorSets();
+            pdfEstimationDescriptorsMain->destroyDescriptorSets();
+            pdfEstimationDescriptorsNew->destroyDescriptorSets();
+            scoringDescriptorsMain->destroyDescriptorSets();
+            scoringDescriptorsNew->destroyDescriptorSets();
             scoringVisualizationDescriptors->destroyDescriptorSets();
             limitDescriptors->destroyDescriptorSets();
+            replacmentVisualizationDescriptors->destroyDescriptorSets();
         }
 
         lightManager->prepareNextFrame();
@@ -1535,10 +1906,13 @@ namespace vve {
             rtDescriptors->update();
             instantRadiosityDescriptors->update();
             mortonCodeDescriptors->update();
-            pdfEstimationDescriptors->update();
-            scoringDescriptors->update();
+            pdfEstimationDescriptorsMain->update();
+            pdfEstimationDescriptorsNew->update();
+            scoringDescriptorsMain->update();
+            scoringDescriptorsNew->update();
             scoringVisualizationDescriptors->update();
             limitDescriptors->update();
+            replacmentVisualizationDescriptors->update();
         }
 
         if (m_renderSettings().startRender) {
@@ -1902,6 +2276,9 @@ namespace vve {
             break;
         case vvh::RenderMethode::RESTIRIR:
             filename += "ReSTIR_IR_";
+            break;
+        case vvh::RenderMethode::IR:
+            filename += "IR_";
             break;
         }
 

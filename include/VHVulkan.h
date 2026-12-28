@@ -319,6 +319,7 @@ namespace vvh {
 		bool useTemporalReuse = true;
 		bool useSpatialReuse = true;
 		bool useScoreVisualization = false;
+		bool useReplacmentVisualization = false;
 	};
 
 	struct VRTMaterial {

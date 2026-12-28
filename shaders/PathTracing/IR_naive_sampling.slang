@@ -8,7 +8,6 @@ import ColorSpace;
 import Surface;
 import raytracing;
 import IR_VPL_Evaluation;
-import IR_VPL_Generation_Common;
 import IR_Common;
 import IR_Defines;
 import IR_Bindings;
@@ -20,8 +19,8 @@ void getInitialSurfaceData(in int2 launchID, in int2 launchSize, inout Intersect
     its.normal = inNormal[int2(launchID)].xyz;
     its.frame = Frame(its.normal);
     its.direction = cameraRay.Direction;
+    its.trueNormal = inTrueNormal[int2(launchID)].xyz;
 
-    
     material.albedo = inAlbedoAlpha[launchID].xyz;
     material.alpha = inAlbedoAlpha[launchID].w;
     // Incorrect but not needed
@@ -32,32 +31,11 @@ void getInitialSurfaceData(in int2 launchID, in int2 launchSize, inout Intersect
 
     float3 shadingNormal = inShadingNormal[int2(launchID)].xyz;
 
-    if (dot(its.normal, its.direction) > 0.0) {
-        its.normal *= -1.0;
-        shadingNormal *= -1.0;
+    if (dot(its.trueNormal, its.direction) > 0.0) {
+        its.trueNormal *= -1.0;
     }
 
     material.shadingFrame = Frame(shadingNormal);
-}
-
-VPLReconnectionInfo generateVPL(inout Sampler sampler, uint2 launchSize, uint2 launchID) {
-    float3 position = inPosition[int2(launchID)].xyz;
-    float3 normal = inNormal[int2(launchID)].xyz;
-
-    IntersectionRecord its;
-    getInitialSurfaceData(launchID, launchSize, position, normal, its);
-
-    RayDesc ray = generateVPLRay(its, sampler);
-
-    VPLReconnectionInfo vpl;
-    vpl.age = 0;
-    VPLShading shadingInfo;
-
-    createVPL(its, ray, vpl, shadingInfo);
-    shadeVPL(vpl, shadingInfo, sampler, 4);
-    setWeightedRadiance(vpl, shadingInfo, its);
-
-    return vpl;
 }
 
 //Direct Integrator
@@ -72,7 +50,7 @@ IntegrationStepQueryRecord integratorDirect(inout Sampler sampler) {
     getInitialSurfaceData(launchID,launchSize, its, material);
 
     float3 radiance = 0.0;
-    uint sampleCount = 10;
+    uint sampleCount = 100;
 
     for (uint i = 0; i < sampleCount; i++) {
         uint vplIndex = sampler.UniformUIntFast(0, vplCacheSize - 1);
@@ -154,7 +132,6 @@ void rgenMain()
         //maybe splitting between specular and diffuse also works. In that case the diffuse would still have to be devided,
         //by albedo. But indirect has less tendency to be large when albedo is small because indirect is already weighted with throughput 
         //not sure about the math it might actually be garanteed to not be large.
-        float3 lighting = outputColor / max(albedo,0.001);
-        outImage[int2(launchID)] = float4(lighting, 1.0);    
+        outImage[int2(launchID)] = float4(outputColor,1.0);    
     }
 }

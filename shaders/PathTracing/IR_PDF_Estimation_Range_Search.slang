@@ -7,6 +7,8 @@ import Defines;
 [[vk::binding(3, 0)]] cbuffer UniformBufferBidirectional
 {
     uint vplCacheSize;
+    uint vplCacheSizeNew;
+    uint vplCacheSizeTotal;
     float3 AABBMin;
     float3 AABBMax;
 };
