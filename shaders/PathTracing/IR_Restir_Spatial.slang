@@ -221,19 +221,20 @@ void rgenMain()
         {
             float3 radiance = getOccludedContributionFromVPL(its, material, vpl);
             output = radiance * reservoir.lightWeight;
-            if (outScoringMetrics[reservoir.vplIndex].inUse != 5) {
-                //commenting this out fixes many problems. It should lead to all vpls beeing replaced but it does not and its unclear why???
-                //it has the effect of disabeling out of view removal, I am not sure why, but this is the reason why it works better!!!
-                outScoringMetrics[reservoir.vplIndex].inUse = 5;
-            }
-             
-            outScoringMetrics[reservoir.vplIndex].pixelUsage +=1;
 
+            outScoringMetrics[reservoir.vplIndex].pixelUsage += 1;
             
             if (outScoringMetrics[reservoir.vplIndex].maxRadiance < length(output)) {
                 //outScoringMetrics[reservoir.vplIndex].maxRadiance = length(output);
 
                 outScoringMetrics[reservoir.vplIndex].maxRadiance = 1.0 / reservoir.lightWeight;
+            }
+
+            if (length(radiance) > 0.001) {
+                mutationPixelIndices[reservoir.vplIndex] = uint2(launchID);
+                if (outScoringMetrics[reservoir.vplIndex].inUse != 5) {
+                    outScoringMetrics[reservoir.vplIndex].inUse = 5;
+                }
             }
                 
             //outScoringMetrics[reservoir.vplIndex].maxRadiance += 0.000001 * (1.0 / reservoir.lightWeight);

@@ -52,7 +52,7 @@ void rgenMain()
         // if (generateVPL(sampler, ScreenSize, vpl, shadingInfo)) {
         // if (generateVPLMutation(sampler, ScreenSize, vpl, shadingInfo, launchID.x)) {
 
-        if (generateVPLMutation(sampler, ScreenSize, vpl, shadingInfo, launchID.x)) {
+        if (generateVPLMutation(sampler, ScreenSize, vpl, shadingInfo)) {
             vplCache[index] = vpl;
             vplCacheShading[index] = shadingInfo;
         } else {
@@ -113,7 +113,7 @@ bool generateVPL(inout Sampler sampler, uint2 launchSize, out VPLReconnectionInf
     return true;
 }
 
-bool generateVPLMutation(inout Sampler sampler, uint2 launchSize, out VPLReconnectionInfo vpl, out VPLShading shadingInfo, uint vplIndex) {
+bool generateVPLMutation(inout Sampler sampler, uint2 launchSize, out VPLReconnectionInfo vpl, out VPLShading shadingInfo) {
 
     // quadruple check if this is correct. A error here could explain why I get the strange behaviour!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
     // maybe there is a strong correlation between sample direction and pixel choosen
@@ -125,26 +125,29 @@ bool generateVPLMutation(inout Sampler sampler, uint2 launchSize, out VPLReconne
     }
 
     uint2 launchID;
-    uint vplMutationIndex =  0;
+    uint vplMutationIndex = 0;
+    uint vplMutationIndexMapped = 0;
 
     if (useMutation) {
         // pick a good performing vpl
         vplMutationIndex = sampler.UniformUIntFast(limits[0].reproductionLimit, vplCacheSize - 1);
-        launchID = mutationPixelIndices[vplMutationIndex];
+        vplMutationIndexMapped = indices[vplMutationIndex];
+        launchID = mutationPixelIndices[vplMutationIndexMapped];
     } else {
         uint x = sampler.UniformUIntFast(0, launchSize.x - 1);
         uint y = sampler.UniformUIntFast(0, launchSize.y - 1);
 
         launchID = uint2(x, y);
     }
-
+    
     /*
     if (useMutation) {
-        outImage[launchID] = float4(20.0, 0.0, 0.0, 0.0);
+        outImage[launchID] = float4(200.0, 0.0, 0.0, 0.0);
     } else {
-        outImage[launchID] = float4(0.0, 0.0, 20.0, 0.0);
+        outImage[launchID] = float4(0.0, 0.0, 2.0, 0.0);
     }
         */
+        
     
 
     float3 position = inPosition[int2(launchID)].xyz;
@@ -172,7 +175,8 @@ bool generateVPLMutation(inout Sampler sampler, uint2 launchSize, out VPLReconne
 
     if (useMutation) {
         float mutation = 0.01;
-        VPLReconnectionInfo mutationVPL = vplCache[vplMutationIndex];     
+        
+        VPLReconnectionInfo mutationVPL = vplCache[vplMutationIndexMapped];     
         ray = mutateVPLRay(its, mutationVPL, sampler, mutation);
     } else {
         ray = generateVPLRay(its, sampler);

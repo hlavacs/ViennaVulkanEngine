@@ -740,7 +740,7 @@ namespace vve {
         swapchain = new SwapChain(physicalDevice, device, surface, presentQueue, commandManager, m_windowSDLState().m_sdlWindow);
 
 
-        vplCacheSizeMain = VkExtent2D(200000, 1);
+        vplCacheSizeMain = VkExtent2D(50000, 1);
         vplCacheSizeNew = VkExtent2D(40000, 1);
         vplCacheSizeTotal = VkExtent2D(vplCacheSizeMain.width + vplCacheSizeNew.width, 1);
 
