@@ -32,6 +32,8 @@ slangc IR_Replacment_Status.slang -entry main -target spirv -o IR_Replacment_Sta
 
 slangc IR_Set_Replacment_Limits.slang -entry main -target spirv -o IR_Set_Replacment_Limits.spv -fvk-use-scalar-layout
 
+slangc IR_VPL_Replacment.slang -entry main -target spirv -o IR_VPL_Seperate_Replacment.spv -fvk-use-scalar-layout
+
 
 rem --- Raygen shader ---
 slangc rtbasic.slang -entry rgenMain -target spirv -o raygen.rgen.spv -DRAY_TRACING
@@ -53,6 +55,9 @@ slangc IR_VPL_Generation_Random_Replacment.slang -entry rgenMain -target spirv -
 
 rem --- Raygen shader ---
 slangc IR_VPL_Generation_Evolutionary.slang -entry rgenMain -target spirv -o IR_VPL_Generation_Evolutionary.rgen.spv -DRAY_TRACING -fvk-use-scalar-layout
+
+rem --- Raygen shader ---
+slangc IR_VPL_Generation_Seperate.slang -entry rgenMain -target spirv -o IR_VPL_Generation_Seperate.rgen.spv -DRAY_TRACING -fvk-use-scalar-layout
 
 rem --- Raygen shader ---
 slangc IR_Restir_Temporal.slang -entry rgenMain -target spirv -o raygen_restir_IR_temporal.rgen.spv -DRAY_TRACING -fvk-use-scalar-layout

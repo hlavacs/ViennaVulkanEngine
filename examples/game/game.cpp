@@ -299,18 +299,15 @@ class MyGame : public vve::System {
                         switch (current_replacment_method)
                         {
                         case 0:
-                            m_renderSettings().replacmentMethode = vvh::ReplacmentMethod::INTENSITY;
+                            m_renderSettings().replacmentMethode = vvh::ReplacmentMethod::COUPLED;
                             break;
                         case 1:
-                            m_renderSettings().replacmentMethode = vvh::ReplacmentMethod::PIXELUSAGE;
+                            m_renderSettings().replacmentMethode = vvh::ReplacmentMethod::DECOUPLED;
                             break;
                         case 2:
-                            m_renderSettings().replacmentMethode = vvh::ReplacmentMethod::MAXRADIANCE;
-                            break;
-                        case 3:
                             m_renderSettings().replacmentMethode = vvh::ReplacmentMethod::RANDOMREPLACMENT;
                             break;
-                        case 4:
+                        case 3:
                             m_renderSettings().replacmentMethode = vvh::ReplacmentMethod::NOREPLACMENT;
                             break;
                         }
@@ -448,9 +445,8 @@ class MyGame : public vve::System {
         };
 
         std::vector<std::string> replacmentMethodeOptions = {
-            "Intensity",
-            "PixelUsage",
-            "Max Radiance",
+            "Coupled",
+            "Decoupled",
             "Random Replacment",
             "No Replacment"
         };

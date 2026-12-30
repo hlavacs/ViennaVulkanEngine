@@ -376,6 +376,14 @@ namespace vve {
 
 		PiplineRaytraced* vplGenerationEvolutionaryReplacment;
 
+		PiplineRaytraced* vplGenerationSeperate;
+		PipelineFilter* vplSeperateReplacment;
+		DescriptorManager* vplGenerationSeperateDescriptors;
+		DescriptorManager* vplSeperateReplacmentDescriptors;
+
+		void createVPLGenerationSeperateDescriptors();
+		void createVPLSeperateReplacmentDescriptors();
+
 		RenderTargetBuffer<float>* pdfNearestMain;
 		RenderTargetBuffer<float>* pdfNearestNew;
 

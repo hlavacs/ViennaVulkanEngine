@@ -270,9 +270,8 @@ namespace vvh {
 	};
 
 	enum  ReplacmentMethod {
-		INTENSITY,
-		PIXELUSAGE,
-		MAXRADIANCE,
+		COUPLED,
+		DECOUPLED,
 		RANDOMREPLACMENT,
 		NOREPLACMENT
 	};

@@ -74,15 +74,7 @@ void main(uint3 threadId: SV_DispatchThreadID) {
 
     float score = 0.0;
 
-    if (replacmentMethode == 0) {
-        score = 0.000001 * intensitsy;
-    }
-    if (replacmentMethode == 1) {
-        score = 0.001 *float(inMetrics[reservoir.vplIndex].pixelUsage);
-    }
-    if (replacmentMethode == 2) {
-        score = 0.0001 * inMetrics[reservoir.vplIndex].maxRadiance;
-    }
+    score = 0.000001 * intensitsy;
 
     outImage[launchID] = float4(score, score, score, 1.0);
 

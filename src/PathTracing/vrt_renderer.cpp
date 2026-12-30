@@ -241,6 +241,44 @@ namespace vve {
         vplGenerationDescriptors->update();
     }
 
+    void RendererRayTraced::createVPLGenerationSeperateDescriptors() {
+        vplGenerationSeperateDescriptors = new DescriptorManager(device);
+
+        vplGenerationSeperateDescriptors->addDescriptorInput(normalTarget->getDescriptorInput(0, VK_SHADER_STAGE_RAYGEN_BIT_KHR));
+        vplGenerationSeperateDescriptors->addDescriptorInput(positionTarget->getDescriptorInput(1, VK_SHADER_STAGE_RAYGEN_BIT_KHR));
+        vplGenerationSeperateDescriptors->addDescriptorInput(vplCacheShading->getDescriptorInput(2, VK_SHADER_STAGE_RAYGEN_BIT_KHR));
+        vplGenerationSeperateDescriptors->addDescriptorInput(vplCacheShadingNew->getDescriptorInput(3, VK_SHADER_STAGE_RAYGEN_BIT_KHR));
+        vplGenerationSeperateDescriptors->addDescriptorInput(vplCacheNew->getDescriptorInput(4, VK_SHADER_STAGE_RAYGEN_BIT_KHR));
+
+        vplGenerationSeperateDescriptors->addDescriptorInput(vplLimits->getDescriptorInput(5, VK_SHADER_STAGE_RAYGEN_BIT_KHR));
+        vplGenerationSeperateDescriptors->addDescriptorInput(sort_indices_A_Main->getDescriptorInput(6, VK_SHADER_STAGE_RAYGEN_BIT_KHR));
+
+        vplGenerationSeperateDescriptors->addDescriptorInput(mutationPixelInedx->getDescriptorInput(7, VK_SHADER_STAGE_RAYGEN_BIT_KHR));
+
+        vplGenerationSeperateDescriptors->addDescriptorInput(RtTarget->getDescriptorInput(8, VK_SHADER_STAGE_RAYGEN_BIT_KHR));
+
+
+        vplGenerationSeperateDescriptors->finalize();
+        vplGenerationSeperateDescriptors->update();
+    }
+
+    void RendererRayTraced::createVPLSeperateReplacmentDescriptors() {
+        vplSeperateReplacmentDescriptors = new DescriptorManager(device);
+
+        vplSeperateReplacmentDescriptors->addDescriptorInput(sort_indices_A_Main->getDescriptorInput(0, VK_SHADER_STAGE_COMPUTE_BIT));
+        vplSeperateReplacmentDescriptors->addDescriptorInput(sort_indices_A_New->getDescriptorInput(1, VK_SHADER_STAGE_COMPUTE_BIT));
+        vplSeperateReplacmentDescriptors->addDescriptorInput(vplCacheShading->getDescriptorInput(2, VK_SHADER_STAGE_COMPUTE_BIT));
+        vplSeperateReplacmentDescriptors->addDescriptorInput(vplCache->getDescriptorInput(3, VK_SHADER_STAGE_COMPUTE_BIT));
+        vplSeperateReplacmentDescriptors->addDescriptorInput(vplCacheShadingNew->getDescriptorInput(4, VK_SHADER_STAGE_COMPUTE_BIT));
+        vplSeperateReplacmentDescriptors->addDescriptorInput(vplCacheNew->getDescriptorInput(5, VK_SHADER_STAGE_COMPUTE_BIT));
+        vplSeperateReplacmentDescriptors->addDescriptorInput(vplLimits->getDescriptorInput(6, VK_SHADER_STAGE_COMPUTE_BIT));
+        PerFrameDescriptorPlacment* uniformIRBufferDescriptors = getInstantRadiosityUniformBufferDescriptorInput(7, VK_SHADER_STAGE_COMPUTE_BIT);
+        vplSeperateReplacmentDescriptors->addDescriptorInput(uniformIRBufferDescriptors);
+
+        vplSeperateReplacmentDescriptors->finalize();
+        vplSeperateReplacmentDescriptors->update();
+    }
+
     void RendererRayTraced::createCombinePassDescriptors() {
         combinePassDescriptors = new DescriptorManager(device);
 
@@ -741,7 +779,7 @@ namespace vve {
 
 
         vplCacheSizeMain = VkExtent2D(50000, 1);
-        vplCacheSizeNew = VkExtent2D(40000, 1);
+        vplCacheSizeNew = VkExtent2D(50000, 1);
         vplCacheSizeTotal = VkExtent2D(vplCacheSizeMain.width + vplCacheSizeNew.width, 1);
 
         //textureManager = new TextureManager(device, physicalDevice, commandManager);
@@ -1359,6 +1397,20 @@ namespace vve {
 
         vplGenerationEvolutionaryReplacment->initRayTracingPipeline();
 
+
+        createVPLGenerationSeperateDescriptors();
+
+        vplGenerationSeperate = new PiplineRaytraced(device, physicalDevice, commandManager, m_rtProperties, commonDescriptors, instantRadiosityDescriptors, vplGenerationSeperateDescriptors, vplCacheSizeNew, "shaders/PathTracing/IR_VPL_Generation_Seperate.rgen.spv", VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
+        vplGenerationSeperate->bindRenderTarget(normalTarget);
+        vplGenerationSeperate->bindRenderTarget(positionTarget);
+        vplGenerationSeperate->initRayTracingPipeline();
+
+        createVPLSeperateReplacmentDescriptors();
+
+        vplSeperateReplacment = new PipelineFilter(device, physicalDevice, commandManager, vplSeperateReplacmentDescriptors, vplCacheSizeMain, VkExtent2D(16, 16), "shaders/PathTracing/IR_VPL_Seperate_Replacment.spv", VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
+        vplSeperateReplacment->initComputePipeline();
+
+
         //setup screenshot buffer
         VkDeviceSize imageSize =static_cast<VkDeviceSize>(swapchain->getExtent().width) * swapchain->getExtent().width * combinedTarget->getImage(0)->BytesPerPixel();
         screenshotBuffer = new HostBuffer<uint8_t>(static_cast<size_t>(imageSize),VK_BUFFER_USAGE_TRANSFER_DST_BIT,0,device, physicalDevice, VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
@@ -1485,6 +1537,7 @@ namespace vve {
         restirIR_spatial_descriptors->update();
 
         vplGenerationDescriptors->update();
+        vplGenerationSeperateDescriptors->update();
 
         raytracer_direct->setExtent(swapchain->getExtent());
         raytracer_indirect->setExtent(swapchain->getExtent());
@@ -1614,20 +1667,26 @@ namespace vve {
 
                 pdfEstimationMain->recordCommandBuffer(currentFrame);
 
-                //Estimate Pdf of the new cache only taking all vpls into account
-                histogramPiplineABTotal->recordCommandBuffer(currentFrame, &pushConstants1Total);
-                sortPiplineABTotal->recordCommandBuffer(currentFrame, &pushConstants1Total);
+                if (m_renderSettings().replacmentMethode == vvh::ReplacmentMethod::DECOUPLED) {
+                    //Estimate Pdf of the new cache only taking all vpls into account
+                    
+                    histogramPiplineABTotal->recordCommandBuffer(currentFrame, &pushConstants1Total);
+                    sortPiplineABTotal->recordCommandBuffer(currentFrame, &pushConstants1Total);
 
-                histogramPiplineBATotal->recordCommandBuffer(currentFrame, &pushConstants2Total);
-                sortPiplineBATotal->recordCommandBuffer(currentFrame, &pushConstants2Total);
+                    histogramPiplineBATotal->recordCommandBuffer(currentFrame, &pushConstants2Total);
+                    sortPiplineBATotal->recordCommandBuffer(currentFrame, &pushConstants2Total);
 
-                histogramPiplineABTotal->recordCommandBuffer(currentFrame, &pushConstants3Total);
-                sortPiplineABTotal->recordCommandBuffer(currentFrame, &pushConstants3Total);
+                    histogramPiplineABTotal->recordCommandBuffer(currentFrame, &pushConstants3Total);
+                    sortPiplineABTotal->recordCommandBuffer(currentFrame, &pushConstants3Total);
 
-                histogramPiplineBATotal->recordCommandBuffer(currentFrame, &pushConstants4Total);
-                sortPiplineBATotal->recordCommandBuffer(currentFrame, &pushConstants4Total);
-
-                pdfEstimationNew->recordCommandBuffer(currentFrame);
+                    histogramPiplineBATotal->recordCommandBuffer(currentFrame, &pushConstants4Total);
+                    sortPiplineBATotal->recordCommandBuffer(currentFrame, &pushConstants4Total);
+                    
+                    pdfEstimationNew->recordCommandBuffer(currentFrame);
+                    
+                }
+                
+                
 
                 restir_IR_temporal->recordCommandBuffer(currentFrame);
                 restir_IR_spatial->recordCommandBuffer(currentFrame);
@@ -1637,7 +1696,6 @@ namespace vve {
                 }
 
                 scoringMain->recordCommandBuffer(currentFrame); 
-                scoringNew->recordCommandBuffer(currentFrame);
 
                 //sort main vpl cache by score
                 histogramPiplineABMain->recordCommandBuffer(currentFrame, &pushConstants1Main);
@@ -1652,19 +1710,23 @@ namespace vve {
                 histogramPiplineBAMain->recordCommandBuffer(currentFrame, &pushConstants4Main);
                 sortPiplineBAMain->recordCommandBuffer(currentFrame, &pushConstants4Main);
 
+                if (m_renderSettings().replacmentMethode == vvh::ReplacmentMethod::DECOUPLED) {
+                    //sort new vpl cache by score
+                    scoringNew->recordCommandBuffer(currentFrame);
 
-                //sort new vpl cache by score
-                histogramPiplineABNew->recordCommandBuffer(currentFrame, &pushConstants1New);
-                sortPiplineABNew->recordCommandBuffer(currentFrame, &pushConstants1New);
+                    histogramPiplineABNew->recordCommandBuffer(currentFrame, &pushConstants1New);
+                    sortPiplineABNew->recordCommandBuffer(currentFrame, &pushConstants1New);
 
-                histogramPiplineBANew->recordCommandBuffer(currentFrame, &pushConstants2New);
-                sortPiplineBANew->recordCommandBuffer(currentFrame, &pushConstants2New);
+                    histogramPiplineBANew->recordCommandBuffer(currentFrame, &pushConstants2New);
+                    sortPiplineBANew->recordCommandBuffer(currentFrame, &pushConstants2New);
 
-                histogramPiplineABNew->recordCommandBuffer(currentFrame, &pushConstants3New);
-                sortPiplineABNew->recordCommandBuffer(currentFrame, &pushConstants3New);
+                    histogramPiplineABNew->recordCommandBuffer(currentFrame, &pushConstants3New);
+                    sortPiplineABNew->recordCommandBuffer(currentFrame, &pushConstants3New);
 
-                histogramPiplineBANew->recordCommandBuffer(currentFrame, &pushConstants4New);
-                sortPiplineBANew->recordCommandBuffer(currentFrame, &pushConstants4New);
+                    histogramPiplineBANew->recordCommandBuffer(currentFrame, &pushConstants4New);
+                    sortPiplineBANew->recordCommandBuffer(currentFrame, &pushConstants4New);
+                }
+                
 
 
                 limitCalculation->recordCommandBuffer(currentFrame);
@@ -1673,8 +1735,13 @@ namespace vve {
                     setReplacmentStatus->recordCommandBuffer(currentFrame);
                     replacmentVisualization->recordCommandBuffer(currentFrame);
                 }
-                if (m_renderSettings().replacmentMethode != vvh::ReplacmentMethod::NOREPLACMENT) {
+                if (m_renderSettings().replacmentMethode == vvh::ReplacmentMethod::COUPLED) {
                     vplGenerationEvolutionaryReplacment->recordCommandBuffer(currentFrame);
+                }
+
+                if (m_renderSettings().replacmentMethode == vvh::ReplacmentMethod::DECOUPLED) {
+                    vplSeperateReplacment->recordCommandBuffer(currentFrame);
+                    vplGenerationSeperate->recordCommandBuffer(currentFrame);
                 }
                 
             }
@@ -1754,6 +1821,9 @@ namespace vve {
 
         vplCache->getBuffer(nextFrame)->recordCopyFromBuffer(vplCache->getBuffer(currentFrame), currentFrame);
         vplCacheShading->getBuffer(nextFrame)->recordCopyFromBuffer(vplCacheShading->getBuffer(currentFrame), currentFrame);
+
+        vplCacheNew->getBuffer(nextFrame)->recordCopyFromBuffer(vplCacheNew->getBuffer(currentFrame), currentFrame);
+        vplCacheShadingNew->getBuffer(nextFrame)->recordCopyFromBuffer(vplCacheShadingNew->getBuffer(currentFrame), currentFrame);
 
         swapchain->recordImageTransfer(currentFrame, combinedTarget);
         //swapchain->recordImageTransfer(currentFrame, albedoTarget);

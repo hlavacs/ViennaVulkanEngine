@@ -222,6 +222,13 @@ void rgenMain()
             float3 radiance = getOccludedContributionFromVPL(its, material, vpl);
             output = radiance * reservoir.lightWeight;
 
+            /*
+            if (vpl.age == 0) {
+                output = float3(20.0, 0.0, 0.0);
+            }
+                */
+             
+
             outScoringMetrics[reservoir.vplIndex].pixelUsage += 1;
             
             if (outScoringMetrics[reservoir.vplIndex].maxRadiance < length(output)) {

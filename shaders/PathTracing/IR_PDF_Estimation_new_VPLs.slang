@@ -86,7 +86,7 @@ void main(uint3 threadId: SV_DispatchThreadID) {
         VPLShading vplRadiance = loadVPLShading(vplIndex);
 
         // Calculate k based on total VPL count
-        uint k = (uint)max(1.0f, sqrt((float)vplCacheSize) / 32.0f);
+        uint k = (uint)max(1.0f, sqrt((float)vplCacheSizeTotal) / 32.0f);
 
         // Clamp k to prevent out-of-bounds indexing in our local array
         k = clamp(k, 1, MAX_K);
@@ -109,7 +109,7 @@ void main(uint3 threadId: SV_DispatchThreadID) {
             }
 
             // Search Right
-            if (launchID + i < vplCacheSize) {
+            if (launchID + i < vplCacheSizeTotal) {
                 uint rightVplIndex = sortedIndices[launchID + i];
                 VPLReconnectionInfo vplRight = loadVPL(rightVplIndex);
                 float3 diff = vplRight.position - vpl.position;
@@ -138,12 +138,12 @@ void main(uint3 threadId: SV_DispatchThreadID) {
 
         avgDistSq /= k;
 
-        float pdf = (float)k / ((float)vplCacheSize * M_PI * avgDistSq);
+        float pdf = (float)k / ((float)vplCacheSizeTotal * M_PI * avgDistSq);
 
         // pdf only using nearest
         float r0_sq = minDistSq[k - 1];
         r0_sq = max(r0_sq, 1e-8f);
-        float pdfNearest = 1.0 / ((float)vplCacheSize * M_PI * r0_sq);
+        float pdfNearest = 1.0 / ((float)vplCacheSizeTotal * M_PI * r0_sq);
 
         vplCacheNew[vplIndex - vplCacheSize].weightedRadiance = vplRadiance.radiance / pdf;
 
