@@ -9,8 +9,10 @@ with WebGPU, such as current Chrome or Edge. See [Browser demos and the webgpu i
 ## Automated compilation checks
 
 The [Build workflow](.github/workflows/build.yml) compiles and links the engine, examples,
-games and test executables on every push and pull request. It runs 12 jobs: both Vulkan engine
-implementations (`complex` and `simple`) per platform and configuration. The separate
+games and test executables on every push and pull request. It covers both Vulkan engine
+implementations (`complex` and `simple`) in Debug and Release on each platform. Windows and
+Linux run four jobs each. One macOS ARM64 runner builds all four combinations in sequence
+to reduce queueing. It attempts every combination and reports any failures. The separate
 [Web Demos workflow](.github/workflows/web-demo.yml) builds the `webgpu` implementation for the browser and publishes
 the demo pages; see [below](#browser-demos-and-the-webgpu-implementation).
 

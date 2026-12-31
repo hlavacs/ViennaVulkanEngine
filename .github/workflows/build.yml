@@ -29,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [Windows, Linux, macOS]
+        platform: [Windows, Linux]
         configuration: [debug, release]
         engine: [complex, simple]
         include:
@@ -37,8 +37,11 @@ jobs:
             runner: windows-2025-vs2026
           - platform: Linux
             runner: ubuntu-24.04
+          # Acquire one hosted Apple Silicon runner for all four builds.
           - platform: macOS
             runner: macos-15
+            configuration: debug and release
+            engine: complex and simple
     defaults:
       run:
         shell: bash
@@ -199,7 +202,19 @@ jobs:
 
       - name: Compile macOS engine, examples and tests
         if: runner.os == 'macOS'
-        run: bash build_macos.sh '${{ matrix.configuration }}' '--${{ matrix.engine }}' --no-tests 2>&1 | tee build.log
+        run: |
+          failed=0
+          for configuration in debug release; do
+            for engine in complex simple; do
+              echo "::group::Build $configuration $engine"
+              if ! bash build_macos.sh "$configuration" "--$engine" --no-tests 2>&1 | tee "build-$configuration-$engine.log"; then
+                echo "::error::macOS $configuration $engine build failed"
+                failed=1
+              fi
+              echo "::endgroup::"
+            done
+          done
+          exit "$failed"
 
       - name: Upload failure logs
         if: failure()
@@ -211,6 +226,7 @@ jobs:
           if-no-files-found: ignore
           path: |
             build.log
+            build-*.log
             sdk-install*.log
             build/**/CMakeCache.txt
             build/**/CMakeConfigureLog.yaml
