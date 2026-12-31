@@ -70,9 +70,10 @@ export namespace vve::webgpu {
 		Vec4 probeOrigin{};                                                             ///< Unused: the webgpu engine has no probes.
 		Vec4 probeControl{};                                                            ///< Unused: the webgpu engine has no probes.
 		Vec4 distanceMist{};                                                            ///< Additional mist start/end distances; both zero disable it.
+		Vec4 skyRayleigh{}, skyMie{}, skyDiffuse{}, skyZenith{};                        ///< Integrated atmospheric terms for surface lighting.
 	};
 	static_assert(sizeof(FrameUniforms) == (3U + kShadowMatrixCount) * 64U +
-		(1U + 2U * kMaxShadowedPointLights + 4U * kMaxShadowedSpotLights + 3U * kMaxDirectionalLights + 12U) * 16U);
+		(1U + 2U * kMaxShadowedPointLights + 4U * kMaxShadowedSpotLights + 3U * kMaxDirectionalLights + 16U) * 16U);
 
 	/// @brief Storage-buffer material matching GpuMaterial in shaders/common.wgsl.
 	struct GpuMaterial {

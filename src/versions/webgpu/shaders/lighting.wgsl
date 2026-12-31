@@ -128,8 +128,13 @@ fn skyRadiance(h: f32, direction: vec3f, steps: u32) -> vec3f {
 }
 
 fn skyLight(eye: vec3f, dir: vec3f) -> vec3f {
-    var light = skyRadiance(eye.y, vec3f(dir.x, 0.0, dir.z), 6u);
-    if (dir.y > 0.01) { light = mix(light, skyRadiance(eye.y, vec3f(0.0, 1.0, 0.0), 6u), sqrt(dir.y)); }
+    // At fixed elevation only the two scattering phase functions vary with azimuth.
+    let horizontal = dir.xz * inverseSqrt(max(dot(dir.xz, dir.xz), 1.0e-12));
+    let mu = clamp(dot(horizontal, frame.skySun.xz), -1.0, 1.0);
+    let rayleigh = 3.0 / (16.0 * kPi) * (1.0 + mu * mu) + 0.05;
+    let mie = henyeyGreenstein(mu, 0.8) + 0.05;
+    var light = frame.skyRayleigh.rgb * rayleigh + frame.skyMie.rgb * mie + frame.skyDiffuse.rgb;
+    if (dir.y > 0.01) { light = mix(light, frame.skyZenith.rgb, sqrt(dir.y)); }
     let cover = cloudCover(eye.y);
     if (cover.x <= 0.0) { return light; }
     let overcast = vec3f(frame.skySun.w * (cover.y / cover.x) * saturate(frame.skySun.y + 0.1) / kPi * 0.9);

@@ -50,6 +50,10 @@ struct FrameUniforms {
     probeOrigin: vec4f,
     probeControl: vec4f,
     distanceMist: vec4f,
+    skyRayleigh: vec4f,
+    skyMie: vec4f,
+    skyDiffuse: vec4f,
+    skyZenith: vec4f,
 }
 
 struct GpuObject {

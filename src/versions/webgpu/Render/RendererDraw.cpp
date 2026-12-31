@@ -16,6 +16,64 @@ import VVEngine.WebGPU.Scene;
 namespace vve::webgpu {
 
 	namespace {
+		// Factor the six-step surface sky integral in lighting.wgsl into
+		// direction-independent RGB weights. Recompute for each camera so that
+		// altitude, weather and light changes never use another view's cache.
+		// The sky dome still integrates its actual ray in the fragment shader.
+		void prepareSkyLight(FrameUniforms &frame, float height) {
+			constexpr float radius = 6.36e6F, pi = std::numbers::pi_v<float>;
+			constexpr std::array coefficients{5.8e-6F, 13.6e-6F, 33.1e-6F};
+			const auto path = [](float h, float mu) {
+				return radius * (std::sqrt(mu * mu + 2.F * (60000.F - h) / radius) - mu);
+			};
+			const auto along = [](float h, float mu, float t) { return h + t * mu + .5F * t * t / radius; };
+			const auto sun = frame.skySun;
+			const auto layer = frame.cloudLayer;
+			const float up = std::max(sun.y, 0.F);
+			const float haze = 1.2e-5F * frame.skyParams.x;
+			const float diffuse = std::clamp(sun.y + .1F, 0.F, 1.F) / (pi * (1.F + .25F * layer.w * layer.y));
+			const float h = std::max(height, 0.F);
+			for (float mu : {1.e-4F, 1.F}) {
+				std::array<float, 3> depth{}, ray{}, mie{}, ambient{};
+				float previous = 0;
+				for (int i = 1; i <= 6; ++i) {
+					const float t = path(h, mu) * float(i * i) / 36.F;
+					const float y = along(h, mu, .5F * (previous + t));
+					const float dt = t - previous;
+					previous = t;
+					float sunRay = 0, sunMie = 0, last = 0;
+					for (int j = 1; j <= 4; ++j) {
+						const float end = path(y, up) * float(j * j) / 16.F;
+						const float altitude = along(y, up, .5F * (last + end));
+						sunRay += std::exp(-altitude / 8000.F) * (end - last);
+						sunMie += std::exp(-altitude / 1200.F) * (end - last);
+						last = end;
+					}
+					const float cover = y <= layer.x + layer.y ? layer.z * layer.z : 0.F;
+					const float aerosol = haze * std::exp(-y / 1200.F);
+					const float density = std::exp(-y / 8000.F);
+					for (unsigned k = 0; k < 3; ++k) {
+						const float r = coefficients[k] * density;
+						const float energy = sun.w * dt * std::exp(-depth[k] - coefficients[k] * sunRay - haze * sunMie / .9F);
+						ray[k] += energy * r * (1.F - cover);
+						mie[k] += energy * aerosol * (1.F - cover);
+						ambient[k] += energy * (r + aerosol) * cover * diffuse;
+						depth[k] += (r + aerosol / .9F) * dt;
+					}
+				}
+				if (mu < 1.F) {
+					frame.skyRayleigh = {ray[0], ray[1], ray[2], 0};
+					frame.skyMie = {mie[0], mie[1], mie[2], 0};
+					frame.skyDiffuse = {ambient[0], ambient[1], ambient[2], 0};
+				} else {
+					const float r = 3.F / (16.F * pi) * (1.F + sun.y * sun.y) + .05F;
+					const float m = .36F / (4.F * pi * std::pow(1.64F - 1.6F * sun.y, 1.5F)) + .05F;
+					const auto zenith = [&](unsigned k) { return ray[k] * r + mie[k] * m + ambient[k]; };
+					frame.skyZenith = {zenith(0), zenith(1), zenith(2), 0};
+				}
+			}
+		}
+
 		/// Allow for ribbon rotation and a gust at the tip of a metre-scale blade.
 		[[nodiscard]] Bounds meadowBounds(Bounds box) {
 			const Vec3 margin{.65F, .25F, .65F};
@@ -244,6 +302,7 @@ namespace vve::webgpu {
 			frameUniforms_.skyParams = {sky_.haze, sun == lights.end() ? zero() : sky_.sun_size * 0.00465F, static_cast<float>(sun - lights.begin()), 0};
 			frameUniforms_.cloudLayer = {sky_.cloud_base, sky_.cloud_thickness, sky_.cloud_coverage, sky_.cloud_density * 0.04F};
 			frameUniforms_.cloudWind = {drift(sky_.wind.x), drift(sky_.wind.y), sky_.cloud_shadow_strength, sky_.sun_shadow_floor};
+			prepareSkyLight(frameUniforms_, camera.position.value.y);
 		}
 		gpu.write(frameBuffer_, 0U, &frameUniforms_, sizeof(FrameUniforms));
 		const std::array<std::uint32_t, 4> output{std::bit_cast<std::uint32_t>(static_cast<float>(toneMapping_.exposure)),
